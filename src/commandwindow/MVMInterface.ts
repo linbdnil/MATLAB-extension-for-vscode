@@ -33,6 +33,7 @@ export interface EvalRequest {
  */
 export interface EvalResponse {
     requestId: string | number
+    error?: string
 }
 
 /**

@@ -916,7 +916,11 @@ export default class CommandWindow {
         this._doEdit(() => {
             this._resetCurrentPromptLine();
         });
-        void this._evaluateCommand(stringToEvaluate);
+        void this._evaluateCommand(stringToEvaluate).catch((error: unknown) => {
+            if (error instanceof Error) {
+                this.addOutput({ text: `${error.message}\n`, stream: 1 });
+            }
+        });
     }
 
     private _addToHistory (command: string): void {
@@ -948,9 +952,9 @@ export default class CommandWindow {
             }
             const match = release.match(RELEASE_REGEX);
             if (match?.[1] !== undefined && Number.parseInt(match[1]) < 25) {
-                void this._mvm.eval(`try; if usejava('jvm'); com.mathworks.mde.cmdwin.CmdWinMLIF.setCWSize(${this._terminalDimensions.rows}, ${this._terminalDimensions.columns}); end; end;`, false);
+                void this._mvm.eval(`try; if usejava('jvm'); com.mathworks.mde.cmdwin.CmdWinMLIF.setCWSize(${this._terminalDimensions.rows}, ${this._terminalDimensions.columns}); end; end;`, false).catch(() => {});
             } else {
-                void this._mvm.eval(`settings_cmdwin__ = settings; settings_cmdwin__.matlab.commandwindow.WindowSize.TemporaryValue = [${this._terminalDimensions.columns}, ${this._terminalDimensions.rows}]; clear settings_cmdwin__;`, false);
+                void this._mvm.eval(`settings_cmdwin__ = settings; settings_cmdwin__.matlab.commandwindow.WindowSize.TemporaryValue = [${this._terminalDimensions.columns}, ${this._terminalDimensions.rows}]; clear settings_cmdwin__;`, false).catch(() => {});
             }
             this._lastSentTerminalDimensions = this._terminalDimensions;
         }

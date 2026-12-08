@@ -224,7 +224,12 @@ export class MVM extends EventedService {
             this._pendingUserEvals--;
         }
 
-        promise.resolve();
+        delete this._requestMap[message.requestId];
+        if (message.error !== undefined) {
+            promise.reject(new Error(message.error));
+        } else {
+            promise.resolve();
+        }
     }
 
     private _handleFevalResponse (message: FEvalResponse): void {

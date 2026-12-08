@@ -196,11 +196,13 @@ test('edits and saves keep the snapshot running or paused; restoring exact text 
 test('blank copy runs by name, filters blanked breakpoints, and keeps the snapshot across saves', async t => {
   const h = await harness(t);
   const calls = [];
+  const placed = [];
   let folder;
   let file;
   h.mvm.feval = async (name, count, values) => {
     calls.push(name);
-    if (name === 'evalin') return { result: [JSON.stringify({ ranges: [7, 9] })] };
+    if (name === 'evalin') return { result: [JSON.stringify(values[1].includes('dbstatus(') ? placed.map(bp => Number(bp[3])) : { ranges: [7, 9] })] };
+    if (name === 'dbstop') placed.push(values);
     if (name === 'addpath') folder = values[0];
     if (name === 'which') {
       file = path.join(folder, values[0] + '.m');
@@ -211,7 +213,8 @@ test('blank copy runs by name, filters blanked breakpoints, and keeps the snapsh
     assert.equal(name, path.basename(file, '.m'));
     assert.equal(user, true);
     assert.equal(await fs.readFile(file, 'utf8'), '\n\n%% current\nx=helper(x);\n\n\nfunction y=helper(x)\ny=x+1;\nend');
-    assert.deepEqual(h.requests[0][1].breakpoints.map(bp => bp.line), [4, 8]);
+    assert.deepEqual(placed, [['in', file, 'at', '4', 'if', 'x>0'], ['in', file, 'at', '8']]);
+    assert.deepEqual(h.requests, []);
     h.document.getText = () => '% changed';
     h.listeners.save(h.document);
     const frame = { source: { path: file } };
@@ -220,7 +223,7 @@ test('blank copy runs by name, filters blanked breakpoints, and keeps the snapsh
     assert.equal(h.runner.state.stopped, undefined);
   };
   await h.runner.run(h.document, args, h.mvm, { start: 2, end: 3 });
-  assert.deepEqual(calls, ['evalin', 'addpath', 'which', 'dbclear', 'rmpath']);
+  assert.deepEqual(calls, ['evalin', 'addpath', 'which', 'dbstop', 'dbstop', 'evalin', 'dbclear', 'rmpath']);
   await assert.rejects(fs.stat(file), { code: 'ENOENT' });
 });
 

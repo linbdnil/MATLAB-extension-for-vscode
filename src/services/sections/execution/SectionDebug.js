@@ -53,9 +53,23 @@ class SectionDebugRunner {
     const subscriptions = [];
     let session;
     let queue = Promise.resolve();
-    const call = (name, count, args, user = false) => this.adapter.callMatlab(() => mvm.feval(name, count, args, user));
-    const query = async code => (await call('evalin', 1, ['base', code]))?.result?.[0];
+    const trace = message => this.adapter.client?.outputChannel?.appendLine(`[Run Section] ${message}`);
+    const step = async (label, action) => {
+      trace(`${label} started`);
+      try {
+        const result = await action();
+        trace(`${label} completed`);
+        return result;
+      } catch (error) {
+        trace(`${label} failed`);
+        throw error;
+      }
+    };
+    const call = (name, count, args, user = false) => step(name, () =>
+      this.adapter.callMatlab(() => mvm.feval(name, count, args, user)));
     const blank = blankRange && new BlankSection();
+    const query = async (code, label = blank ? 'Parse local functions' : 'Resolve MATLAB helper script') => (await step(label, () =>
+      this.adapter.callMatlab(() => mvm.feval('evalin', 1, ['base', code], false))))?.result?.[0];
     let currentDocument = document;
     const checkSource = () => {
       state.sourceChanged = !currentDocument || currentDocument.isClosed || currentDocument.getText() !== snapshot;
@@ -88,13 +102,29 @@ class SectionDebugRunner {
           }
           if (previous !== source) await fs.writeFile(state.temp, source, 'utf8');
         }
-        session ??= await ensureMatlabDebugSession(this.vscode);
+        session ??= await step('Start MATLAB debugger', () => ensureMatlabDebugSession(this.vscode));
         checkSource();
         if (state.closed || state.stopped || state.sourceChanged) return;
+        if (blank) {
+          if (state.breakpointsSet) await call('dbclear', 0, ['in', state.temp]);
+          state.breakpointsSet = breakpoints.length > 0;
+          for (const breakpoint of breakpoints) {
+            await call('dbstop', 0, ['in', state.temp, 'at', String(breakpoint.line),
+              ...(breakpoint.condition ? ['if', breakpoint.condition] : [])]);
+          }
+          if (state.breakpointsSet) {
+            const encoded = await query(`feval(@(b) jsonencode([b.line]),dbstatus(${matlabStringLiteral(blank.name)},'-completenames'))`,
+              'Read temporary breakpoints');
+            const actualLines = [JSON.parse(encoded)].flat();
+            const missing = breakpoints.find(breakpoint => !actualLines.includes(breakpoint.line));
+            if (missing) throw new Error(`MATLAB did not place the section breakpoint on line ${missing.line}. Choose an executable line.`);
+          }
+          return;
+        }
         state.breakpointsSet = true;
-        const result = await session.customRequest('setBreakpoints', {
+        const result = await step('Set temporary breakpoints', () => session.customRequest('setBreakpoints', {
           source: { path: state.temp }, breakpoints, sourceModified: false
-        });
+        }));
         const rejected = result?.breakpoints?.filter(bp => !bp.verified) ?? [];
         if (rejected.length) throw new Error('MATLAB could not place a section breakpoint: ' + (rejected[0].message ?? 'choose an executable line.'));
       };
@@ -131,7 +161,8 @@ class SectionDebugRunner {
       if (state.stopped || this.disposed) throw new Error('Execution was stopped before the section could run.');
       if (mvm.isDebugging() || mvm.isBusy?.()) throw new Error('MATLAB started another operation. Retry when it is idle.');
       state.executing = true;
-      if (blank) await this.adapter.callMatlab(() => mvm.eval(blank.name, true));
+      if (blank) await step('Execute temporary section script', () =>
+        this.adapter.callMatlab(() => mvm.eval(blank.name, true)));
       else await call('matlab.internal.editor.evaluateCode', 0, args, true);
       if (state.stopped) throw new Error('MATLAB section execution was stopped.');
     } finally {
