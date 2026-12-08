@@ -234,7 +234,7 @@ export default class ExecutionCommandProvider extends BaseService {
         this._terminalService.getCommandWindow().insertCommandForEval(commandToRun);
     }
 
-    async handleRunSection (sectionModel: SectionModel): Promise<void> {
+    async handleRunSection (sectionModel: SectionModel, advance = false): Promise<void> {
         this._telemetryLogger.logEvent({
             eventKey: 'ML_VS_CODE_ACTIONS',
             data: {
@@ -263,12 +263,18 @@ export default class ExecutionCommandProvider extends BaseService {
         const fileName = path.basename(editor.document.fileName);
         const filePath = editor.document.isUntitled ? fileName : path.basename(editor.document.fileName);
         const text = editor.document.getText();
-        const lineRange = sectionData.sectionsTree.find(editor.selection.active.line)?.range;
+        const selection = editor.selection;
+        const documentVersion = editor.document.version;
+        const lineRange = sectionData.sectionsTree.find(selection.active.line)?.range;
         const sectionLineRanges = sectionData.sectionRanges.map((section) => [section.range.start.line + 1, section.range.end.line + 1]);
 
         if (lineRange === undefined) {
             return;
         }
+
+        const nextLine = advance
+            ? sectionData.sectionRanges.find(({ range }) => range.start.line > lineRange.end.line)?.range.start.line
+            : undefined;
 
         await this._terminalService.openTerminalOrBringToFront();
         try {
@@ -321,9 +327,27 @@ export default class ExecutionCommandProvider extends BaseService {
                 break;
         }
 
-        void this._mvm.feval('matlab.internal.editor.evaluateCode', 0, args, true, [
+        const execution = this._mvm.feval('matlab.internal.editor.evaluateCode', 0, args, true, [
             Capability.Debugging
         ]);
+
+        if (nextLine === undefined) {
+            return;
+        }
+
+        const response = await execution;
+        if ((response != null && 'error' in response) || this._mvm.isDebugging() ||
+            vscode.window.activeTextEditor !== editor || editor.document.version !== documentVersion ||
+            !editor.selection.isEqual(selection) || nextLine >= editor.document.lineCount) {
+            return;
+        }
+
+        const target = new vscode.Range(nextLine, 0, nextLine, 0);
+        const nextEditor = await vscode.window.showTextDocument(editor.document, {
+            viewColumn: editor.viewColumn,
+            selection: target
+        });
+        nextEditor.revealRange(target);
     }
 
     /**

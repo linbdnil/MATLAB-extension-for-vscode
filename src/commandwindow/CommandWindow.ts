@@ -433,7 +433,7 @@ export default class CommandWindow {
             }
         });
 
-        this.handleInput(command + ACTION_KEYS.NEWLINE);
+        this.handleInput(command.replace(/[\r\n]+$/u, '') + ACTION_KEYS.NEWLINE);
     }
 
     /**
@@ -1200,9 +1200,18 @@ export default class CommandWindow {
         let column = 0;
         const absoluteIndex = this._getAbsoluteIndexOnLine(index);
         for (let i = 0; i < absoluteIndex; i++) {
-            const isWideChar = this._isDoubleWidthCharacter(this._currentPromptLine.charAt(i));
-
-            const shouldHandleLastCharacterInColumn = didTypeAtEndOfLine && i === absoluteIndex - 1;
+            const character = this._currentPromptLine.charAt(i);
+            const nextCharacter = this._currentPromptLine.charAt(i + 1);
+            if (character === '\r' || character === '\n') {
+                if (character === '\r' && nextCharacter === '\n') i++;
+                column = 0;
+                line++;
+                continue;
+            }
+            const isWideChar = this._isDoubleWidthCharacter(character);
+            const shouldHandleLastCharacterInColumn = i === absoluteIndex - 1
+                ? didTypeAtEndOfLine
+                : nextCharacter === '\r' || nextCharacter === '\n';
 
             if (!isWideChar) {
                 if (column === this._terminalDimensions.columns - 1) {

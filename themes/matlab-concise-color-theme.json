@@ -1,0 +1,197 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "MATLAB Concise",
+  "type": "light",
+  "include": "./base/vscode-light-plus.json",
+  "semanticHighlighting": true,
+  "colors": {
+    "activityBar.background": "#dcdcdd",
+    "activityBar.foreground": "#555555",
+    "activityBar.inactiveForeground": "#8a8a8a",
+    "activityBar.border": "#c9c9ca",
+    "sideBar.background": "#ebebec",
+    "sideBar.foreground": "#4f4f4f",
+    "sideBar.border": "#c9c9ca",
+    "sideBarSectionHeader.background": "#ebebec",
+    "sideBarSectionHeader.foreground": "#666666",
+    "list.activeSelectionBackground": "#cacaca",
+    "list.activeSelectionForeground": "#333333",
+    "list.inactiveSelectionBackground": "#dfdfe0",
+    "list.hoverBackground": "#dfdfe0",
+    "editor.background": "#fafafa",
+    "editor.foreground": "#242529",
+    "editorGutter.background": "#fafafa",
+    "editorGutter.modifiedBackground": "#5b79e3",
+    "editorGutter.addedBackground": "#649f57",
+    "editorGutter.deletedBackground": "#a449ab",
+    "editorGutter.commentRangeForeground": "#c9c9ca",
+    "editorGutter.foldingControlForeground": "#9a9a9a",
+    "editorLineNumber.foreground": "#9a9a9a",
+    "editorLineNumber.activeForeground": "#777777",
+    "editor.lineHighlightBackground": "#efeff0",
+    "editorCursor.foreground": "#5b79e3",
+    "editor.selectionBackground": "#c0c1c3",
+    "editor.inactiveSelectionBackground": "#efeff0",
+    "editor.selectionHighlightBackground": "#c0c1c366",
+    "editor.selectionHighlightBorder": "#00000000",
+    "editor.wordHighlightBackground": "#c0c1c366",
+    "editor.wordHighlightBorder": "#00000000",
+    "editor.wordHighlightStrongBackground": "#c0c1c388",
+    "editor.wordHighlightStrongBorder": "#00000000",
+    "editor.wordHighlightTextBackground": "#c0c1c366",
+    "editor.wordHighlightTextBorder": "#00000000",
+    "scrollbarSlider.background": "#bfc0c580",
+    "scrollbarSlider.hoverBackground": "#a9abb1a0",
+    "scrollbarSlider.activeBackground": "#8f9299c0",
+    "diffEditor.insertedLineBackground": "#d8f0d280",
+    "diffEditor.insertedTextBackground": "#6fbf7370",
+    "diffEditor.insertedTextBorder": "#6fbf7300",
+    "diffEditorGutter.insertedLineBackground": "#d8f0d280",
+    "diffEditorOverview.insertedForeground": "#2f8f46",
+    "editorGroupHeader.tabsBackground": "#ebebec",
+    "editorGroupHeader.tabsBorder": "#c9c9ca",
+    "editorGroupHeader.noTabsBackground": "#ebebec",
+    "editorGroupHeader.border": "#c9c9ca",
+    "tab.activeBackground": "#fafafa",
+    "tab.activeForeground": "#444444",
+    "tab.activeBorder": "#fafafa",
+    "tab.activeBorderTop": "#fafafa",
+    "tab.activeModifiedBorder": "#5b79e3",
+    "tab.inactiveBackground": "#ebebec",
+    "tab.inactiveForeground": "#777777",
+    "tab.inactiveModifiedBorder": "#8a8a8a",
+    "tab.hoverBackground": "#f3f3f3",
+    "tab.hoverForeground": "#444444",
+    "tab.hoverBorder": "#f3f3f3",
+    "tab.unfocusedActiveBackground": "#fafafa",
+    "tab.unfocusedActiveForeground": "#555555",
+    "tab.unfocusedInactiveBackground": "#ebebec",
+    "tab.unfocusedInactiveForeground": "#8a8a8a",
+    "tab.unfocusedActiveBorder": "#fafafa",
+    "tab.border": "#c9c9ca",
+    "titleBar.activeBackground": "#dcdcdd",
+    "titleBar.activeForeground": "#555555",
+    "titleBar.inactiveBackground": "#ebebec",
+    "titleBar.inactiveForeground": "#8a8a8a",
+    "terminal.background": "#fafafa",
+    "terminal.foreground": "#242529",
+    "panel.background": "#fafafa",
+    "panel.border": "#c9c9ca",
+    "statusBar.background": "#dcdcdd",
+    "statusBar.foreground": "#555555",
+    "statusBar.border": "#c9c9ca",
+    "statusBar.noFolderBackground": "#dcdcdd",
+    "statusBar.debuggingBackground": "#dcdcdd"
+  },
+  "tokenColors": [
+    {
+      "name": "MATLAB keywords",
+      "scope": [
+        "source.matlab keyword",
+        "source.matlab keyword.control",
+        "source.matlab storage"
+      ],
+      "settings": {
+        "foreground": "#a449ab"
+      }
+    },
+    {
+      "name": "MATLAB strings",
+      "scope": [
+        "source.matlab string"
+      ],
+      "settings": {
+        "foreground": "#649f57"
+      }
+    },
+    {
+      "name": "MATLAB numbers and constants",
+      "scope": [
+        "source.matlab constant.numeric",
+        "source.matlab constant.language",
+        "source.matlab constant.character",
+        "source.matlab constant.character.escape",
+        "source.matlab constant.other"
+      ],
+      "settings": {
+        "foreground": "#986e14"
+      }
+    },
+    {
+      "name": "MATLAB comments",
+      "scope": [
+        "source.matlab comment"
+      ],
+      "settings": {
+        "foreground": "#a2a3a7",
+        "fontStyle": "italic"
+      }
+    },
+    {
+      "name": "MATLAB functions and methods",
+      "scope": [
+        "source.matlab entity.name.function",
+        "source.matlab support.function"
+      ],
+      "settings": {
+        "foreground": "#5b79e3"
+      }
+    },
+    {
+      "name": "MATLAB types",
+      "scope": [
+        "source.matlab entity.name.type",
+        "source.matlab entity.name.class",
+        "source.matlab support.type",
+        "source.matlab support.class"
+      ],
+      "settings": {
+        "foreground": "#5b79e3"
+      }
+    },
+    {
+      "name": "MATLAB variables and properties",
+      "scope": [
+        "source.matlab variable",
+        "source.matlab variable.language",
+        "source.matlab variable.other.constant",
+        "source.matlab variable.other.enummember"
+      ],
+      "settings": {
+        "foreground": "#242529"
+      }
+    },
+    {
+      "name": "MATLAB operators",
+      "scope": [
+        "source.matlab keyword.operator"
+      ],
+      "settings": {
+        "foreground": "#242529"
+      }
+    }
+  ],
+  "semanticTokenColors": {
+    "namespace:matlab": "#242529",
+    "variable:matlab": "#242529",
+    "parameter:matlab": "#242529",
+    "property:matlab": "#242529",
+    "function:matlab": "#5b79e3",
+    "method:matlab": "#5b79e3",
+    "type:matlab": "#5b79e3",
+    "class:matlab": "#5b79e3",
+    "interface:matlab": "#5b79e3",
+    "struct:matlab": "#5b79e3",
+    "enum:matlab": "#5b79e3",
+    "typeParameter:matlab": "#5b79e3",
+    "keyword:matlab": "#a449ab",
+    "modifier:matlab": "#a449ab",
+    "string:matlab": "#649f57",
+    "number:matlab": "#986e14",
+    "enumMember:matlab": "#986e14",
+    "comment:matlab": {
+      "foreground": "#a2a3a7",
+      "italic": true
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "MATLAB Concise Overrides",
+  "scopeName": "linbd.matlab-concise.overrides",
+  "injectionSelector": "L:source.matlab - comment - string",
+  "patterns": [
+    {
+      "include": "#dotted-member-call"
+    },
+    {
+      "include": "#dash-argument-command"
+    },
+    {
+      "include": "#standalone-semicolon-call"
+    }
+  ],
+  "repository": {
+    "dotted-member-call": {
+      "comment": "Highlight the terminal segment of a MATLAB dotted member call, while leaving plain property access to the base grammar.",
+      "name": "meta.member-call.matlab",
+      "match": "(?<![A-Za-z0-9_\\?])([A-Za-z][A-Za-z0-9_]*)((?:\\.[A-Za-z][A-Za-z0-9_]*)*)\\.([A-Za-z][A-Za-z0-9_]*)(?=\\s*\\()",
+      "captures": {
+        "1": {
+          "name": "variable.other.dotted-root.matlab"
+        },
+        "2": {
+          "name": "meta.dotted-chain.middle.matlab"
+        },
+        "3": {
+          "name": "entity.name.function.member.matlab"
+        }
+      }
+    },
+    "dash-argument-command": {
+      "comment": "Recognize MATLAB command syntax when the first argument starts with an attached dash, for example clearvars -except name. A spaced subtraction such as a - b is intentionally excluded.",
+      "name": "meta.function-call.command.matlab",
+      "match": "(^|[;,])([\\t ]*)([A-Za-z][A-Za-z0-9_]*)([\\t ]+)(-[^\\s,;%]+(?:[\\t ]+[^\\n,;%]*)?)",
+      "captures": {
+        "3": {
+          "name": "entity.name.function.command.matlab"
+        },
+        "5": {
+          "name": "string.unquoted.matlab"
+        }
+      }
+    },
+    "standalone-semicolon-call": {
+      "comment": "Treat a standalone identifier followed by a semicolon as a zero-argument function or script call. MATLAB keywords and constants keep their base grammar scopes.",
+      "name": "meta.function-call.standalone.matlab",
+      "match": "(^|[;,])([\\t ]*)((?!(?:arguments|break|case|catch|classdef|continue|else|elseif|end|enumeration|events|for|function|global|if|import|methods|otherwise|parfor|persistent|properties|return|spmd|switch|try|while|true|false|on|off|eps|Inf|inf|intmax|intmin|namelengthmax|realmax|realmin|pi|NaN|nan|NaT|nat)\\b)[A-Za-z][A-Za-z0-9_]*)([\\t ]*)(?=;)",
+      "captures": {
+        "3": {
+          "name": "entity.name.function.standalone.matlab"
+        }
+      }
+    }
+  }
+}

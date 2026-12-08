@@ -76,7 +76,8 @@ export default class VariableViewerPanelManager extends BaseService {
         private readonly mvm: MVM,
         private readonly telemetryLogger: TelemetryLogger,
         onWorkspaceRefreshed: vscode.Event<WorkspaceVariableSummary[]>,
-        onVariableRenamed: vscode.Event<{ oldName: string, newName: string }>
+        onVariableRenamed: vscode.Event<{ oldName: string, newName: string }>,
+        openInMatlab?: (name: string) => Promise<void>
     ) {
         super()
 
@@ -101,7 +102,11 @@ export default class VariableViewerPanelManager extends BaseService {
                 this.handleVariableRenamed(oldName, newName)
             }),
             vscode.commands.registerCommand('matlab.openVariableViewer', (context: string | { varName: string }) => {
-                const varName = typeof context === 'string' ? context : context.varName
+                const varName = typeof context === 'string' ? context : context?.varName
+                if (varName === undefined) return
+                if (openInMatlab !== undefined && vscode.workspace.getConfiguration('matlabConciseOpen').get('workspace.openInMatlab', true)) {
+                    return openInMatlab(varName)
+                }
                 this.openVariable(varName)
             })
         )

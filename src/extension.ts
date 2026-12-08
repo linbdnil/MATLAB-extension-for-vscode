@@ -4,10 +4,12 @@ import * as path from 'path'
 
 import * as vscode from 'vscode'
 import {
-    LanguageClient, LanguageClientOptions, ServerOptions, TransportKind
+    LanguageClientOptions, ServerOptions, TransportKind
 } from 'vscode-languageclient/node'
 
 import ExecutionCommandProvider from './commandwindow/ExecutionCommandProvider'
+import { MatlabLanguageClient } from './services/help/MatlabLanguageClient'
+import { registerConciseFeatures } from './services/ConciseFeatures'
 import MultiClientNotifier from './commandwindow/MultiClientNotifier'
 import { MVM } from './commandwindow/MVM'
 import TerminalService from './commandwindow/TerminalService'
@@ -38,9 +40,10 @@ export const CONNECTION_STATUS_LABELS = {
 
 export let extension: MatlabExtension | null = null
 
-export async function activate (context: vscode.ExtensionContext): Promise<void> {
+export async function activate (context: vscode.ExtensionContext): Promise<MatlabExtension['symbolApi']> {
     extension = new MatlabExtension(context)
     await extension.start()
+    return extension.symbolApi
 }
 
 export async function deactivate (): Promise<void> {
@@ -52,7 +55,8 @@ export async function deactivate (): Promise<void> {
  * Class defining the logic for the MATLAB extension for VS Code
  */
 class MatlabExtension extends BaseService {
-    private readonly client: LanguageClient
+    readonly symbolApi: ReturnType<typeof registerConciseFeatures>['symbolApi']
+    private readonly client: MatlabLanguageClient
 
     private readonly telemetryLogger: TelemetryLogger
     private readonly sectionModel: SectionModel
@@ -98,6 +102,15 @@ class MatlabExtension extends BaseService {
         // Initialize Section Model & Styling
         this.sectionModel = new SectionModel(this.client)
         const sectionStylingService = new SectionStylingService(this.sectionModel)
+        const concise = registerConciseFeatures({
+            client: this.client,
+            mvm: this.mvm,
+            terminalService: this.terminalService,
+            sectionModel: this.sectionModel,
+            execution: this.executionCommandProvider
+        })
+        this.symbolApi = concise.symbolApi
+        this.own(concise)
 
         // Initialize MATLAB Project Service
         const matlabProjectService = new MatlabProjectService(this.client, this.mvm, this.telemetryLogger)
@@ -136,8 +149,9 @@ class MatlabExtension extends BaseService {
             vscode.commands.registerCommand(CONNECTION_STATUS_COMMAND, () => this.handleChangeMatlabConnection()),
 
             vscode.commands.registerCommand('matlab.runFile', async () => await this.executionCommandProvider.handleRunFile()),
-            vscode.commands.registerCommand('matlab.runSection', async () => await this.executionCommandProvider.handleRunSection(this.sectionModel)),
-            vscode.commands.registerCommand('matlab.runSelection', async () => await this.executionCommandProvider.handleRunSelection()),
+            vscode.commands.registerCommand('matlab.runSection', () => concise.runSection()),
+            vscode.commands.registerCommand('matlab.runSectionAndAdvance', () => concise.runSection(true)),
+            vscode.commands.registerCommand('matlab.runSelection', () => concise.runSelection()),
             vscode.commands.registerCommand('matlab.interrupt', () => this.executionCommandProvider.handleInterrupt()),
             vscode.commands.registerCommand('matlab.openCommandWindow', this.handleOpenCommandWindow.bind(this)),
             vscode.commands.registerCommand('matlab.addFolderToPath', async (uri: vscode.Uri) => await this.executionCommandProvider.handleAddFolderToPath(uri)),
@@ -176,7 +190,8 @@ class MatlabExtension extends BaseService {
         const variableViewerPanelManager = new VariableViewerPanelManager(
             context, variableViewerService, this.mvm, this.telemetryLogger,
             workspaceBrowserProvider.onWorkspaceRefreshed,
-            workspaceBrowserProvider.onVariableRenamed
+            workspaceBrowserProvider.onVariableRenamed,
+            concise.openWorkspaceVariable
         )
         this.own(
             variableViewerService,
@@ -236,7 +251,7 @@ class MatlabExtension extends BaseService {
      * @param serverModule The path to the language server module
      * @returns The language client
      */
-    private setupLanguageServer (context: vscode.ExtensionContext): LanguageClient {
+    private setupLanguageServer (context: vscode.ExtensionContext): MatlabLanguageClient {
         const serverModule: string = context.asAbsolutePath(path.join('server', 'out', 'index.js'))
 
         const args = getServerArgs()
@@ -266,7 +281,7 @@ class MatlabExtension extends BaseService {
         }
 
         // Create and start the language client
-        const client = new LanguageClient(
+        const client = new MatlabLanguageClient(
             'matlabls',
             'MATLAB Language Server',
             serverOptions,

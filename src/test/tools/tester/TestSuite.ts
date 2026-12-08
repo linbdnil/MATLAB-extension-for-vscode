@@ -32,6 +32,7 @@ export class TestSuite {
             'MATLAB.telemetry': false,
             'MATLAB.startDebuggerAutomatically': true,
             'MATLAB.prewarmGraphics': process.env.MATLAB_DISABLE_PREWARM_GRAPHICS === undefined,
+            'matlabConciseOpen.workspace.openInMatlab': false,
             'window.dialogStyle': 'custom',
             'window.titleBarStyle': 'custom',
             'terminal.integrated.copyOnSelection': true,

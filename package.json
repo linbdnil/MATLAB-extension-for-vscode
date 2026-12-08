@@ -1,7 +1,7 @@
 {
 	"name": "language-matlab",
-	"displayName": "MATLAB",
-	"description": "Edit MATLAB code with syntax highlighting, linting, navigation support, and more",
+	"displayName": "MATLAB Concise",
+	"description": "MATLAB language support, workflow tools, and the MATLAB Concise color theme",
 	"icon": "public/L-Membrane_RGB_128x128.png",
 	"license": "MIT",
 	"version": "1.3.16",
@@ -18,13 +18,18 @@
 	"categories": [
 		"Programming Languages",
 		"Snippets",
-		"Debuggers"
+		"Debuggers",
+		"Themes"
 	],
 	"activationEvents": [
 		"onDebugResolve:matlab",
 		"onDebugDynamicConfigurations:matlab",
 		"onLanguage:matlab",
-		"onTerminalProfile:matlab.terminal-profile"
+		"onTerminalProfile:matlab.terminal-profile",
+		"onView:workspaceBrowserSidebarView",
+		"onCommand:matlabConciseOpen.resolveSymbol",
+		"onCommand:matlabConciseOpen.startSymbolBridge",
+		"onCommand:matlabConciseOpen.runSectionAndAdvance"
 	],
 	"main": "./out/extension.js",
 	"capabilities": {
@@ -51,6 +56,12 @@
 				"title": "MATLAB: Run Current Section",
 				"icon": "$(play)",
 				"when": "!matlab.isDebugging"
+			},
+			{
+				"command": "matlab.runSectionAndAdvance",
+				"title": "MATLAB: Run Current Section and Advance",
+				"icon": "$(play)",
+				"enablement": "editorLangId == matlab && !matlab.isDebugging"
 			},
 			{
 				"command": "matlab.runSelection",
@@ -165,6 +176,67 @@
 				"command": "matlab.testing.clearAllTestSources",
 				"title": "Clear All Tests",
 				"category": "MATLAB"
+			},
+			{
+				"command": "matlabConciseOpen.loadMatFile",
+				"title": "MATLAB: Load MAT-File"
+			},
+			{
+				"command": "matlabConciseOpen.copySymbolMcpConfiguration",
+				"title": "MATLAB: Copy Symbol MCP Configuration"
+			},
+			{
+				"command": "matlabConciseOpen.stopSymbolBridge",
+				"title": "MATLAB: Stop Symbol MCP Bridge"
+			},
+			{
+				"command": "matlabConciseOpen.runSectionAndBelow",
+				"title": "MATLAB: Run Current Section and Below",
+				"icon": "$(play)",
+				"enablement": "editorLangId == matlab && !matlab.isDebugging"
+			},
+			{
+				"command": "matlabConciseOpen.runSectionsAbove",
+				"title": "MATLAB: Run Sections Above",
+				"enablement": "editorLangId == matlab && !matlab.isDebugging"
+			},
+			{
+				"command": "matlabConciseOpen.runToHere",
+				"title": "MATLAB: Run to Here",
+				"enablement": "editorLangId == matlab && resourceScheme == file && !matlab.isDebugging"
+			},
+			{
+				"command": "matlabConciseOpen.openVariable",
+				"title": "MATLAB: Open Selected Variable",
+				"enablement": "editorLangId == matlab && editorHasSelection && !editorHasMultipleSelections"
+			},
+			{
+				"command": "matlabConciseOpen.openWorkspaceVariable",
+				"title": "Open Variable in MATLAB"
+			},
+			{
+				"command": "matlabConciseOpen.openSelection",
+				"title": "MATLAB: Open Selection in MATLAB",
+				"enablement": "editorLangId == matlab && !editorHasMultipleSelections"
+			},
+			{
+				"command": "matlabConciseOpen.runSelectedCode",
+				"title": "MATLAB: Run Selected Code",
+				"enablement": "editorLangId == matlab && editorHasSelection && !editorHasMultipleSelections && !matlab.isDebugging"
+			},
+			{
+				"command": "matlabConciseOpen.openEditorHelp",
+				"title": "Open MATLAB Help",
+				"enablement": "editorLangId == matlab"
+			},
+			{
+				"command": "matlabConciseOpen.toggleCompletionDiagnostics",
+				"title": "MATLAB: Toggle Completion Diagnostics"
+			},
+			{
+				"command": "matlabConciseOpen.runCurrentLine",
+				"title": "MATLAB: Run Current Line",
+				"enablement": "editorLangId == matlab && !editorHasSelection && !editorHasMultipleSelections && !matlab.isDebugging"
 			}
 		],
 		"keybindings": [
@@ -176,6 +248,11 @@
 			{
 				"command": "matlab.runSection",
 				"key": "Ctrl+enter",
+				"when": "editorTextFocus && editorLangId == matlab && !findInputFocussed && !replaceInputFocussed && !matlab.isDebugging"
+			},
+			{
+				"command": "matlab.runSectionAndAdvance",
+				"key": "ctrl+shift+enter",
 				"when": "editorTextFocus && editorLangId == matlab && !findInputFocussed && !replaceInputFocussed && !matlab.isDebugging"
 			},
 			{
@@ -202,6 +279,21 @@
 				"command": "matlab.openVariableViewer",
 				"key": "Ctrl+d",
 				"when": "focusedView == 'workspaceBrowserSidebarView'"
+			},
+			{
+				"command": "matlabConciseOpen.openSelection",
+				"key": "ctrl+d",
+				"when": "editorTextFocus && editorLangId == matlab && !editorHasMultipleSelections && !findInputFocussed && !replaceInputFocussed"
+			},
+			{
+				"command": "matlabConciseOpen.runCurrentLine",
+				"key": "shift+enter",
+				"when": "editorTextFocus && editorLangId == matlab && !editorHasSelection && !editorHasMultipleSelections && !findInputFocussed && !replaceInputFocussed && !matlab.isDebugging"
+			},
+			{
+				"command": "matlabConciseOpen.runSelectedCode",
+				"key": "shift+enter",
+				"when": "editorTextFocus && editorLangId == matlab && editorHasSelection && !editorHasMultipleSelections && !findInputFocussed && !replaceInputFocussed && !matlab.isDebugging"
 			}
 		],
 		"breakpoints": [
@@ -268,6 +360,14 @@
 				{
 					"command": "matlab.wsb.sortDescending",
 					"when": "false"
+				},
+				{
+					"command": "matlabConciseOpen.loadMatFile",
+					"when": "false"
+				},
+				{
+					"command": "matlabConciseOpen.openWorkspaceVariable",
+					"when": "false"
 				}
 			],
 			"testing/item/context": [
@@ -306,9 +406,29 @@
 					"group": "2_run"
 				},
 				{
+					"command": "matlab.runSectionAndAdvance",
+					"when": "editorLangId == matlab && !matlab.isDebugging",
+					"group": "2_run@1"
+				},
+				{
 					"command": "matlab.runSelection",
 					"when": "editorLangId == matlab && editorHasSelection && !editorHasMultipleSelections && !matlab.isDebugging",
 					"group": "3_run"
+				},
+				{
+					"command": "matlabConciseOpen.runSectionsAbove",
+					"when": "editorLangId == matlab && !matlab.isDebugging",
+					"group": "2_run@-1"
+				},
+				{
+					"command": "matlabConciseOpen.runToHere",
+					"when": "editorLangId == matlab && resourceScheme == file && !matlab.isDebugging",
+					"group": "1_run@1"
+				},
+				{
+					"command": "matlabConciseOpen.runSectionAndBelow",
+					"when": "editorLangId == matlab && !matlab.isDebugging",
+					"group": "2_run@2"
 				}
 			],
 			"editor/context": [
@@ -323,9 +443,34 @@
 					"group": "2_run"
 				},
 				{
+					"command": "matlab.runSectionAndAdvance",
+					"when": "editorLangId == matlab && !matlab.isDebugging",
+					"group": "2_run@1"
+				},
+				{
 					"command": "matlab.runSelection",
 					"when": "editorLangId == matlab && editorHasSelection && !editorHasMultipleSelections && !matlab.isDebugging",
 					"group": "3_run"
+				},
+				{
+					"command": "matlabConciseOpen.runSectionsAbove",
+					"when": "editorLangId == matlab && !matlab.isDebugging",
+					"group": "2_run@-1"
+				},
+				{
+					"command": "matlabConciseOpen.runSectionAndBelow",
+					"when": "editorLangId == matlab && !matlab.isDebugging",
+					"group": "2_run@2"
+				},
+				{
+					"command": "matlabConciseOpen.runToHere",
+					"when": "editorLangId == matlab && resourceScheme == file && !matlab.isDebugging",
+					"group": "1_run@1"
+				},
+				{
+					"command": "matlabConciseOpen.openEditorHelp",
+					"when": "editorLangId == matlab && config.matlabConciseOpen.help.showInContextMenu",
+					"group": "4_matlab_help"
 				}
 			],
 			"explorer/context": [
@@ -348,6 +493,11 @@
 					"command": "matlab.openFile",
 					"when": "!explorerResourceIsFolder",
 					"group": "files"
+				},
+				{
+					"command": "matlabConciseOpen.loadMatFile",
+					"when": "resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /\\.mat$/i",
+					"group": "matlab@1"
 				}
 			],
 			"matlab.addPath": [
@@ -526,6 +676,264 @@
 						"scope": "window"
 					}
 				}
+			},
+			{
+				"title": "MATLAB Concise Tools",
+				"properties": {
+					"matlabConciseOpen.matFiles.loadMode": {
+						"type": "string",
+						"enum": [
+							"select",
+							"all"
+						],
+						"default": "select",
+						"enumDescriptions": [
+							"Choose variables when a MAT-file contains multiple variables.",
+							"Load all variables without showing the variable picker."
+						],
+						"description": "Which variables to load from a MAT-file into the base workspace."
+					},
+					"matlabConciseOpen.matFiles.afterLoad": {
+						"type": "string",
+						"enum": [
+							"none",
+							"open"
+						],
+						"default": "none",
+						"enumDescriptions": [
+							"Keep loaded variables in the workspace without opening them.",
+							"Open each loaded variable in the MATLAB Variables editor."
+						],
+						"description": "Action after loading a MAT-file, independent of the variable selection mode."
+					},
+					"matlabConciseOpen.matFiles.conflictPolicy": {
+						"type": "string",
+						"enum": [
+							"overwrite",
+							"rename",
+							"skip"
+						],
+						"default": "overwrite",
+						"enumDescriptions": [
+							"Replace existing workspace variables with imported values without prompting.",
+							"Keep existing values and give imported variables unused names such as signal_1.",
+							"Do not load variables whose names already exist in the base workspace."
+						],
+						"description": "Resolve same-name workspace variables before loading. Opening uses only the variables actually loaded."
+					},
+					"matlabConciseOpen.sections.debugging": {
+						"type": "boolean",
+						"default": true,
+						"description": "Use the configured section execution mode and synchronize breakpoints while the source matches the run snapshot."
+					},
+					"matlabConciseOpen.sections.executionMode": {
+						"type": "string",
+						"enum": [
+							"blankCopy",
+							"evaluateCode"
+						],
+						"default": "blankCopy",
+						"enumDescriptions": [
+							"Execute a temporary script by name with other sections blanked and local functions retained.",
+							"Use the MathWorks section evaluator with the complete editor snapshot."
+						],
+						"description": "Execution mode when section debugging is enabled."
+					},
+					"matlabConciseOpen.selection.executionMode": {
+						"type": "string",
+						"enum": [
+							"temporaryScript",
+							"commandWindow"
+						],
+						"default": "temporaryScript",
+						"enumDescriptions": [
+							"Run a saved selection or the current line from a temporary script, blanking other lines and retaining complete local functions.",
+							"Send the selection or current line to the MATLAB Command Window."
+						],
+						"description": "How Run Current Selection and Run Current Line run. Untitled files and an active MATLAB debug session use the Command Window."
+					},
+					"matlabConciseOpen.sectionBar.enabled": {
+						"type": "boolean",
+						"default": true,
+						"description": "Highlight the active official MATLAB section in script files."
+					},
+					"matlabConciseOpen.sectionBar.style": {
+						"type": "string",
+						"enum": [
+							"line",
+							"matlabEnhanced",
+							"background",
+							"bar"
+						],
+						"enumDescriptions": [
+							"Draw a thin vertical line at the code-area edge without moving text.",
+							"Use MATLAB-style section boundaries with stronger active borders and a subtle active background.",
+							"Shade the full width of every line in the active section without moving code.",
+							"Show the compact 5-pixel marker at the start of code lines."
+						],
+						"default": "matlabEnhanced",
+						"description": "Visual style used to identify the active section."
+					},
+					"matlabConciseOpen.sectionBar.lineColor": {
+						"type": "string",
+						"default": "rgb(38, 140, 221)",
+						"description": "CSS color used by the zero-offset section line style."
+					},
+					"matlabConciseOpen.sectionBar.lineWidth": {
+						"type": "number",
+						"minimum": 1,
+						"maximum": 4,
+						"default": 2,
+						"description": "Width of the zero-offset section line in pixels."
+					},
+					"matlabConciseOpen.sectionBar.backgroundColor": {
+						"type": "string",
+						"default": "rgba(38, 140, 221, 0.12)",
+						"description": "CSS color used by the section background style, including optional alpha transparency."
+					},
+					"matlabConciseOpen.sectionBar.enhancedBackgroundColor": {
+						"type": "string",
+						"default": "rgba(38, 140, 221, 0.06)",
+						"description": "CSS color used for the active-section tint in MATLAB Enhanced mode."
+					},
+					"matlabConciseOpen.sectionBar.enhancedBackgroundEnabled": {
+						"type": "boolean",
+						"default": false,
+						"description": "Show the subtle active-section background tint in MATLAB Enhanced mode."
+					},
+					"matlabConciseOpen.sectionBar.enhancedTopBorderWidth": {
+						"type": "number",
+						"minimum": 1,
+						"maximum": 4,
+						"default": 2,
+						"description": "Width of active-section top boundaries in MATLAB Enhanced mode."
+					},
+					"matlabConciseOpen.sectionBar.enhancedTopBorderEnabled": {
+						"type": "boolean",
+						"default": true,
+						"description": "Show top section boundaries in MATLAB Enhanced mode."
+					},
+					"matlabConciseOpen.sectionBar.enhancedTopBorderColor": {
+						"type": "string",
+						"default": "rgb(38, 140, 221)",
+						"description": "CSS color used for active-section top boundaries in MATLAB Enhanced mode."
+					},
+					"matlabConciseOpen.sectionBar.enhancedBottomBorderWidth": {
+						"type": "number",
+						"minimum": 1,
+						"maximum": 4,
+						"default": 1,
+						"description": "Width of active-section bottom boundaries in MATLAB Enhanced mode."
+					},
+					"matlabConciseOpen.sectionBar.enhancedBottomBorderEnabled": {
+						"type": "boolean",
+						"default": true,
+						"description": "Show bottom section boundaries in MATLAB Enhanced mode."
+					},
+					"matlabConciseOpen.sectionBar.enhancedBottomBorderColor": {
+						"type": "string",
+						"default": "rgb(88, 166, 224)",
+						"description": "CSS color used for active-section bottom boundaries in MATLAB Enhanced mode."
+					},
+					"matlabConciseOpen.sectionBar.staleTimeoutMs": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 60000,
+						"default": 2000,
+						"description": "How long to keep the last valid section highlight while the official section model is dirty, in milliseconds. Set to 0 to clear it immediately."
+					},
+					"matlabConciseOpen.workspaceHover.style": {
+						"type": "string",
+						"enum": [
+							"compact",
+							"roomy"
+						],
+						"enumDescriptions": [
+							"Align matrix columns with a single space between them.",
+							"Keep the original spacing and MATLAB formatting for small matrices."
+						],
+						"default": "compact",
+						"description": "Controls the layout of base-workspace variable hovers outside debugging."
+					},
+					"matlabConciseOpen.workspaceHover.matrixRowThreshold": {
+						"type": "integer",
+						"minimum": 2,
+						"maximum": 30,
+						"default": 10,
+						"description": "Shorten rows when their count exceeds this value."
+					},
+					"matlabConciseOpen.workspaceHover.matrixLeadingRows": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 30,
+						"default": 3,
+						"description": "Keep this many leading rows when shortened, subject to the axis threshold. At least one trailing item is reserved."
+					},
+					"matlabConciseOpen.workspaceHover.matrixTrailingRows": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 30,
+						"default": 3,
+						"description": "Keep this many trailing rows when shortened, subject to the axis threshold. At least one trailing item is reserved."
+					},
+					"matlabConciseOpen.workspaceHover.matrixColumnThreshold": {
+						"type": "integer",
+						"minimum": 2,
+						"maximum": 30,
+						"default": 10,
+						"description": "Shorten columns when their count exceeds this value."
+					},
+					"matlabConciseOpen.workspaceHover.matrixLeadingColumns": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 30,
+						"default": 3,
+						"description": "Keep this many leading columns when shortened, subject to the axis threshold. At least one trailing item is reserved."
+					},
+					"matlabConciseOpen.workspaceHover.matrixTrailingColumns": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 30,
+						"default": 3,
+						"description": "Keep this many trailing columns when shortened, subject to the axis threshold. At least one trailing item is reserved."
+					},
+					"matlabConciseOpen.help.browser": {
+						"type": "string",
+						"enum": [
+							"system",
+							"integrated"
+						],
+						"default": "system",
+						"scope": "window",
+						"enumDescriptions": [
+							"Open documentation in the system default browser.",
+							"Reuse a MATLAB Help tab in the VS Code or Cursor integrated browser."
+						],
+						"description": "Select where full MATLAB documentation opens. Both choices use the same MATLAB-resolved documentation page."
+					},
+					"matlabConciseOpen.help.showInHover": {
+						"type": "boolean",
+						"default": true,
+						"description": "Show MATLAB documentation links in editor hovers."
+					},
+					"matlabConciseOpen.help.showInContextMenu": {
+						"type": "boolean",
+						"default": false,
+						"description": "Show Open MATLAB Help in the MATLAB editor context menu."
+					},
+					"matlabConciseOpen.help.showInCompletion": {
+						"type": "boolean",
+						"default": true,
+						"scope": "window",
+						"description": "Show MATLAB help summaries for selected function and class completion items."
+					},
+					"matlabConciseOpen.workspace.openInMatlab": {
+						"type": "boolean",
+						"default": true,
+						"scope": "window",
+						"description": "Open Workspace rows in the MATLAB Variable Editor. Turn off to use the VS Code Variable Viewer."
+					}
+				}
 			}
 		],
 		"languages": [
@@ -550,6 +958,21 @@
 				"language": "matlab",
 				"scopeName": "source.matlab",
 				"path": "./syntaxes/Matlab.tmbundle/Syntaxes/MATLAB.tmLanguage"
+			},
+			{
+				"scopeName": "linbd.matlab-concise.overrides",
+				"path": "./grammars/matlab-concise.tmLanguage.json",
+				"injectTo": [
+					"source.matlab"
+				]
+			}
+		],
+		"themes": [
+			{
+				"id": "MATLAB Concise",
+				"label": "MATLAB Concise",
+				"uiTheme": "vs",
+				"path": "./themes/matlab-concise-color-theme.json"
 			}
 		],
 		"snippets": [
@@ -595,6 +1018,11 @@
 					"icon": "./public/logo_outline.svg"
 				}
 			]
+		},
+		"configurationDefaults": {
+			"[matlab]": {
+				"editor.glyphMargin": true
+			}
 		}
 	},
 	"scripts": {
@@ -614,12 +1042,13 @@
 		"test-ui:fast": "node ./out/test/ui/runTest.js",
 		"test-unit": "npm run test-setup && node ./out/test/unit/runTest.js",
 		"test-unit:fast": "node ./out/test/unit/runTest.js",
+		"test-concise:fast": "node --test out/test/concise/*.test.js",
 		"test-wsb": "npm run test-setup && node out/test/workspacebrowser/runTest.js",
 		"test-wsb:fast": "node out/test/workspacebrowser/runTest.js",
 		"test-vv": "npm run test-setup && node out/test/variableviewer/runTest.js",
 		"test-vv:fast": "node out/test/variableviewer/runTest.js",
 		"test": "npm run test-setup && npm run test:fast",
-		"test:fast": "npm run test-unit:fast && npm run test-smoke:fast && npm run test-wsb:fast && npm run test-vv:fast && npm run test-ui:fast",
+		"test:fast": "npm run test-unit:fast && npm run test-concise:fast && npm run test-smoke:fast && npm run test-wsb:fast && npm run test-vv:fast && npm run test-ui:fast",
 		"coverage:collect": "node src/test/tools/utils/prepareCoverageReports.js collect",
 		"coverage:report": "node src/test/tools/utils/prepareCoverageReports.js report",
 		"project-install": "node ./build/projectInstall.js",

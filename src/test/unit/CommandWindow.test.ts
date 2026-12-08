@@ -143,6 +143,17 @@ suite('CommandWindow Ctrl+U', () => {
     });
 });
 
+suite('CommandWindow multiline echo', () => {
+    test('counts an explicit line break after a full terminal row once', () => {
+        const cw: any = createTestCommandWindow();
+        cw.setDimensions({ rows: 30, columns: 8 });
+        const input = '12345\r\nabc';
+        cw._currentPromptLine = String(cw._currentPrompt) + input;
+
+        assert.deepStrictEqual(cw._indexToLineColumnForCurrentPromptLine(input.length, true), { line: 1, column: 3 });
+    });
+});
+
 suite('CommandWindow Cancel Current Input', () => {
     let cw: CommandWindow;
 
