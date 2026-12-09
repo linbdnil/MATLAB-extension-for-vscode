@@ -42,6 +42,8 @@ Place `enableExecutionCodeActions` directly under the language server's `setting
 
 You can invoke a cached Run Code Action again after the previous execution settles and MATLAB reports an idle prompt. Each invocation gets its own execution progress, and Run File revalidates the saved file and MATLAB path each time. Request a fresh action after changing or reopening the document, or after reconnecting MATLAB.
 
+With a Language Server build that includes ZED-4D2, run a long MATLAB command, then move the cursor or change the selection to refresh Zed's Code Actions. Select **MATLAB: Interrupt Session** while the Run is still active. This action applies to the shared MATLAB session and may affect other work in it. The confirmation reports that the LS requested an interrupt. Check MATLAB or the original Run's progress for what happens next.
+
 If a Chinese input method intercepts `Ctrl+.`, invoke Code Actions from the command palette or switch input methods.
 
 The wrapper inherits the three standard streams, leaves LSP messages untouched, and propagates the LS exit code. Errors from the wrapper are sent to stderr. The LS receives the credential file path and handles authentication. Normal clients should send LSP shutdown and exit before closing their process handles. A hard Windows termination of the wrapper does not guarantee immediate child exit if another process still holds stdin open. Close the client's streams or use its process supervision rather than killing MATLAB by name.
