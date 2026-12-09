@@ -10,10 +10,14 @@ const sessionDirectoryPattern = /^session-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[
 const processStartPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{7}Z$/;
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-async function discoverMatlabSessions(registryRoot, readProcesses = readMatlabProcesses) {
-  registryRoot ??= process.platform === 'win32' && process.env.LOCALAPPDATA
+function getSessionRegistryRoot() {
+  return process.platform === 'win32' && process.env.LOCALAPPDATA
     ? path.join(process.env.LOCALAPPDATA, 'MATLABSessionManager')
     : undefined;
+}
+
+async function discoverMatlabSessions(registryRoot, readProcesses = readMatlabProcesses) {
+  registryRoot ??= getSessionRegistryRoot();
   if (!registryRoot) {
     return [];
   }
@@ -44,6 +48,14 @@ async function discoverMatlabSessions(registryRoot, readProcesses = readMatlabPr
   return candidates
     .filter(session => processes.get(session.pid) === session.startedAt)
     .sort((left, right) => right.startedAt.localeCompare(left.startedAt) || left.id.localeCompare(right.id));
+}
+
+async function findMatlabSession(registryRoot, id, readProcesses = readMatlabProcesses) {
+  const directoryName = 'session-' + id;
+  if (!sessionDirectoryPattern.test(directoryName)) return;
+
+  const session = await readSession(path.join(registryRoot, 'sessions', directoryName), id);
+  if (session && (await readProcesses()).get(session.pid) === session.startedAt) return session;
 }
 
 async function readSession(directory, id) {
@@ -103,11 +115,14 @@ $processes = foreach ($process in Get-Process -Name MATLAB -ErrorAction Silently
 }
 ConvertTo-Json -InputObject @($processes | Where-Object { $_ }) -Compress
 `;
+  const env = { ...process.env };
+  delete env.PSModulePath;
   const { stdout } = await execFileAsync(powershell, ['-NoProfile', '-NonInteractive', '-Command', command], {
+    env,
     windowsHide: true,
     timeout: 5000
   });
   return new Map(JSON.parse(stdout).map(process => [process.pid, process.startedAt]));
 }
 
-module.exports = { discoverMatlabSessions };
+module.exports = { discoverMatlabSessions, findMatlabSession, getSessionRegistryRoot };

@@ -4,7 +4,7 @@ import * as path from 'path'
 
 import * as vscode from 'vscode'
 import {
-    LanguageClientOptions, ServerOptions, TransportKind
+    LanguageClientOptions, LSPErrorCodes, ResponseError, ServerOptions, TransportKind
 } from 'vscode-languageclient/node'
 
 import ExecutionCommandProvider from './commandwindow/ExecutionCommandProvider'
@@ -29,6 +29,7 @@ import VariableViewerPanelManager from './variableviewer/VariableViewerPanelMana
 import MatlabProjectService from './services/projects/MatlabProjectService'
 import MatlabTestService from './services/testing/MatlabTestService'
 import { discoverMatlabSessions } from './services/matlab/SessionDiscovery'
+import { launchPersistentMatlab } from './services/matlab/SessionLauncher'
 
 type RegisteredSession = Awaited<ReturnType<typeof discoverMatlabSessions>>[number]
 
@@ -64,6 +65,7 @@ class MatlabExtension extends BaseService {
     private readonly serverArgs = getServerArgs(this.diagnosticArgs)
     private registeredSession?: RegisteredSession
     private choosingSession = false
+    private creatingOrUsingPersistentSession = false
 
     private readonly telemetryLogger: TelemetryLogger
     private readonly sectionModel: SectionModel
@@ -230,9 +232,10 @@ class MatlabExtension extends BaseService {
      * Sends notification to language server to instruct it to either connect to or disconnect from MATLAB.
      * @param connectionAction The action - either 'connect' or 'disconnect'
      */
-    sendConnectionActionNotification (connectionAction: 'connect' | 'disconnect'): void {
+    sendConnectionActionNotification (connectionAction: 'connect' | 'disconnect', createNew = false): void {
         void this.client.sendNotification(Notification.MatlabConnectionClientUpdate, {
-            connectionAction
+            connectionAction,
+            ...(createNew ? { createNew } : {})
         })
     }
 
@@ -294,6 +297,21 @@ class MatlabExtension extends BaseService {
             serverOptions,
             clientOptions
         )
+
+        // Register the launch request before LS initialization, including onStart.
+        this.own(client.onRequest('matlab/session/createPersistent', async ({ launchDesktop }: { launchDesktop: boolean }) => {
+            this.creatingOrUsingPersistentSession = true
+            const installPath = vscode.workspace.getConfiguration('MATLAB').get<string>('installPath', '').trim()
+            const folder = vscode.workspace.workspaceFolders?.[0]?.uri
+            try {
+                return await launchPersistentMatlab(
+                    context.asAbsolutePath(path.join('scripts', 'LaunchMATLAB.ps1')),
+                    installPath, launchDesktop === true, folder?.scheme === 'file' ? folder.fsPath : undefined
+                )
+            } catch (error) {
+                throw new ResponseError(LSPErrorCodes.RequestFailed, error instanceof Error ? error.message : 'The MATLAB launcher failed.')
+            }
+        }))
 
         // Set up notification listeners
         this.own(
@@ -396,9 +414,9 @@ class MatlabExtension extends BaseService {
                         `--matlabRelease=${selected.release}`)
                 }
                 this.serverArgs.splice(0, this.serverArgs.length, ...args)
-                await this.client.restart()
+                if (selected || !this.client.isRunning()) await this.client.restart()
             }
-            this.sendConnectionActionNotification('connect')
+            this.sendConnectionActionNotification('connect', selected == null)
         } catch (error) {
             this.client.outputChannel.appendLine(`MATLAB session selection failed: ${String(error)}`)
             void vscode.window.showErrorMessage('Could not select a MATLAB session. See MATLAB Language Server Output for details.')
@@ -466,7 +484,7 @@ class MatlabExtension extends BaseService {
                 void vscode.window.showErrorMessage(
                     `Could not connect to ${this.registeredSession.name}. See MATLAB Language Server Output for details.`
                 )
-            } else if (!this.registeredSession && this.isMatlabConnected()) {
+            } else if (!this.registeredSession && !this.creatingOrUsingPersistentSession && this.isMatlabConnected()) {
                 const message = NotificationConstants.MATLAB_CLOSED.message
                 const options = NotificationConstants.MATLAB_CLOSED.options
                 vscode.window.showWarningMessage(message, ...options
@@ -484,6 +502,7 @@ class MatlabExtension extends BaseService {
                     }
                 }, reject => console.error(reject))
             }
+            this.creatingOrUsingPersistentSession = false
             this.connectionStatusNotification.text = CONNECTION_STATUS_LABELS.NOT_CONNECTED
         } else if (data.connectionStatus === 'connecting') {
             this.connectionStatusNotification.text = CONNECTION_STATUS_LABELS.CONNECTING

@@ -5,7 +5,8 @@ param(
     [string]$RegistryRoot = (Join-Path $env:LOCALAPPDATA 'MATLABSessionManager'),
     [ValidateSet('register', 'official')]
     [string]$Initializer = 'register',
-    [switch]$Headless
+    [switch]$Headless,
+    [Guid]$SessionId = [Guid]::NewGuid()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,7 +35,7 @@ $matlabLanguageServer = (Resolve-Path -LiteralPath (
 )).ProviderPath
 
 $sessions = [IO.Directory]::CreateDirectory((Join-Path $RegistryRoot 'sessions'))
-$sessionId = [Guid]::NewGuid().ToString()
+$sessionId = $SessionId.ToString()
 $sessionDirectory = New-PrivateSessionDirectory ([IO.Path]::Combine($sessions.FullName, "session-$sessionId"))
 $apiKeyPath = Join-Path $sessionDirectory 'apikey'
 

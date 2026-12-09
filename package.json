@@ -595,6 +595,18 @@
 						],
 						"scope": "window"
 					},
+					"MATLAB.session.launchDesktop": {
+						"type": "boolean",
+						"default": false,
+						"description": "Show the MATLAB Desktop when creating a new session.",
+						"scope": "window"
+					},
+					"MATLAB.session.keepAlive": {
+						"type": "boolean",
+						"default": false,
+						"description": "On Windows, keep newly created MATLAB sessions running after disconnecting or closing VS Code so you can reconnect later.",
+						"scope": "window"
+					},
 					"MATLAB.indexWorkspace": {
 						"type": "boolean",
 						"default": true,

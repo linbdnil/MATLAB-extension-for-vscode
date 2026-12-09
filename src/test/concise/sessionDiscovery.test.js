@@ -5,7 +5,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { discoverMatlabSessions } = require('../../services/matlab/SessionDiscovery');
+const { discoverMatlabSessions, findMatlabSession } = require('../../services/matlab/SessionDiscovery');
+const { waitForMatlabRegistration } = require('../../services/matlab/SessionLauncher');
 
 const sessionRecord = {
   schemaVersion: 1,
@@ -84,4 +85,20 @@ test('skips process enumeration when the registry is missing', async t => {
   const root = await makeRegistry(t);
   const sessions = await discoverMatlabSessions(root, () => assert.fail('process enumeration'));
   assert.deepEqual(sessions, []);
+});
+
+test('looks up the requested registration even with another valid session in the registry', async t => {
+  const root = await makeRegistry(t);
+  await writeSession(root, sessionRecord);
+  const target = { ...sessionRecord, id: '9a29c2fa-14d3-497f-8bcf-158efec9cdeb', pid: 105, desktop: false };
+  await writeSession(root, target);
+  const processes = async () => new Map([[101, sessionRecord.startedAt], [105, target.startedAt]]);
+  assert.equal((await findMatlabSession(root, target.id, processes)).pid, target.pid);
+  assert.equal(await findMatlabSession(root, target.id, async () => new Map([[101, sessionRecord.startedAt]])), undefined);
+});
+
+test('times out without choosing another registered MATLAB session', async t => {
+  const root = await makeRegistry(t);
+  await writeSession(root, sessionRecord);
+  await assert.rejects(waitForMatlabRegistration(root, '1d73c794-2cc9-43f1-890d-d1fd8d0f9629', 15), /did not register in time/);
 });
