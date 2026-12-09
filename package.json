@@ -1070,10 +1070,11 @@
 		}
 	},
 	"scripts": {
-		"vscode:prepublish": "npm run compile && cd server && npm prune --production && cd ..",
-		"compile": "tsc -p ./ && node ./build/createLauncherManifest.js && npm run copy-wsb-resources && npm run copy-vv-resources && webpack && cd server && npm run compile && cd ..",
+		"vscode:prepublish": "npm run compile",
+		"compile": "npm run compile:extension && npm --prefix server run compile",
+		"compile:extension": "tsc -p ./ && node ./build/createLauncherManifest.js && npm run copy-wsb-resources && npm run copy-vv-resources && webpack",
 		"watch": "tsc -watch -p ./ && npm run copy-wsb-resources && cd server && npm run watch && webpack --watch && cd ..",
-		"test-setup": "npm run compile && npm run lint && npm run copy-test-files && npm run copy-config-files",
+		"test-setup": "npm run compile && npm run copy-test-files && npm run copy-config-files",
 		"copy-test-files": "cd src && copyfiles ./test/test-files/**/*.m ./../out/ && copyfiles ./test/test-files/**/*.toml ./../out/ && copyfiles ./test/test-files/**/*.json ./../out/ && cd ..",
 		"copy-config-files": "cd src && copyfiles ./test/tools/config/*.* ./../out/ -all && cd ..",
 		"copy-wsb-resources": "copyfiles \"src/workspacebrowser/resources/**/*\" out/workspacebrowser/resources/ -u 3",
@@ -1097,7 +1098,8 @@
 		"coverage:report": "node src/test/tools/utils/prepareCoverageReports.js report",
 		"project-install": "node ./build/projectInstall.js",
 		"project-install-clean": "node ./build/projectInstall.js --clean",
-		"package": "vsce package"
+		"package": "node ./build/packageVsix.js",
+		"install:vsix": "node ./build/installVsix.js"
 	},
 	"devDependencies": {
 		"@types/chai": "^5.2.2",

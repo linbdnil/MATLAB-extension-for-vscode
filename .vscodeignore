@@ -35,3 +35,8 @@ server/webpack.config.js
 
 # The server/src/licensing/*.ts files compilation is already handled by server/tsconfig.json 
 server/src/licensing/
+# Local build artifacts and developer tooling
+dist/**
+build/packageVsix.js
+build/installVsix.js
+AGENTS.md

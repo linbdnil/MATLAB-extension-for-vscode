@@ -21,6 +21,8 @@ You can use this extension with or without MATLAB installed on your system. Howe
 ## Installation
 You can install the extension from within Visual Studio Code or download it from [Visual Studio Code Marketplace](https://marketplace.visualstudio.com/items?itemName=MathWorks.language-matlab). After installing the extension, you might need to configure it to make full use of all the features. For more information, see the [Configuration](#configuration) section.
 
+For building, testing, and installing the fork locally, see the [developer workflow](docs/development.md).
+
 ## Get Started
 To get started using the extension, open any MATLAB code file (.m), or create a new file and set the language to MATLAB.
 
