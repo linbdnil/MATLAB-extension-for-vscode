@@ -4,7 +4,8 @@ param(
     [string]$Name,
     [string]$RegistryRoot = (Join-Path $env:LOCALAPPDATA 'MATLABSessionManager'),
     [ValidateSet('register', 'official')]
-    [string]$Initializer = 'register'
+    [string]$Initializer = 'register',
+    [switch]$Headless
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,7 +50,12 @@ try {
 $startInfo = [Diagnostics.ProcessStartInfo]::new()
 $startInfo.FileName = $MatlabExe
 $startInfo.Arguments = '-r "addpath(getenv(''MATLAB_SESSION_LAUNCHER_DIR'')); RegisterMATLABSession"'
+if ($Headless) {
+    $startInfo.Arguments = '-nodesktop -noDisplayDesktop ' + $startInfo.Arguments
+    $startInfo.CreateNoWindow = $true
+}
 $startInfo.UseShellExecute = $false
+$startInfo.EnvironmentVariables['MATLAB_SESSION_DESKTOP'] = if ($Headless) { '0' } else { '1' }
 $startInfo.EnvironmentVariables['MWAPIKEY'] = $apiKey
 $startInfo.EnvironmentVariables['MATLAB_SESSION_ID'] = $sessionId
 $startInfo.EnvironmentVariables['MATLAB_SESSION_NAME'] = $Name

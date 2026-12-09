@@ -69,6 +69,17 @@ test('lists only complete, local registrations tied to the exact MATLAB process'
   }]);
 });
 
+test('discovers headless sessions and skips records without a boolean desktop value', async t => {
+  const root = await makeRegistry(t);
+  await writeSession(root, { ...sessionRecord, desktop: false });
+  await writeSession(root, {
+    ...sessionRecord, id: 'e2724f6a-91dd-4da1-821c-e287f266aac0', pid: 102, desktop: 'false'
+  });
+  const snapshot = async () => new Map([[101, sessionRecord.startedAt], [102, sessionRecord.startedAt]]);
+  const sessions = await discoverMatlabSessions(root, snapshot);
+  assert.deepEqual(sessions.map(({ pid, desktop }) => ({ pid, desktop })), [{ pid: 101, desktop: false }]);
+});
+
 test('skips process enumeration when the registry is missing', async t => {
   const root = await makeRegistry(t);
   const sessions = await discoverMatlabSessions(root, () => assert.fail('process enumeration'));

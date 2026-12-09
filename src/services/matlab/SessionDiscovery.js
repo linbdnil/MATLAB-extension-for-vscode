@@ -63,7 +63,7 @@ async function readSession(directory, id) {
         typeof record.release !== 'string' || !/^R\d{4}[ab]$/.test(record.release) ||
         !Number.isSafeInteger(record.pid) || record.pid < 1 ||
         typeof record.startedAt !== 'string' || !processStartPattern.test(record.startedAt) ||
-        record.desktop !== true || record.ownership !== 'independent' ||
+        typeof record.desktop !== 'boolean' || record.ownership !== 'independent' ||
         !isLocalEndpoint(record.endpoint)) {
       return;
     }
