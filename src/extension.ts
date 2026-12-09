@@ -4,14 +4,14 @@ import * as path from 'path'
 
 import * as vscode from 'vscode'
 import {
-    LanguageClientOptions, LSPErrorCodes, ResponseError, ServerOptions, TransportKind
+    LanguageClientOptions, LSPErrorCodes, ResponseError, ServerOptions, State, TransportKind
 } from 'vscode-languageclient/node'
 
 import ExecutionCommandProvider from './commandwindow/ExecutionCommandProvider'
 import { MatlabLanguageClient } from './services/help/MatlabLanguageClient'
 import { registerConciseFeatures } from './services/ConciseFeatures'
 import MultiClientNotifier from './commandwindow/MultiClientNotifier'
-import { MVM } from './commandwindow/MVM'
+import { MatlabMVMConnectionState, MVM } from './commandwindow/MVM'
 import TerminalService from './commandwindow/TerminalService'
 import MatlabDebugger from './debug/MatlabDebugger'
 import NotificationConstants from './notifications/NotificationConstants'
@@ -32,7 +32,8 @@ import { discoverMatlabSessions } from './services/matlab/SessionDiscovery'
 import { launchPersistentMatlab } from './services/matlab/SessionLauncher'
 import { deploySessionLauncher } from './services/matlab/LauncherDeployment'
 
-type RegisteredSession = Awaited<ReturnType<typeof discoverMatlabSessions>>[number]
+import { manageSessions } from './services/matlab/ManageSessions'
+import { ConnectionStatus, RegisteredSession, SessionConnectionState } from './services/matlab/SessionConnectionState'
 
 const CONNECTION_STATUS_COMMAND = 'matlab.changeMatlabConnection'
 const OPEN_SETTINGS_COMMAND = 'workbench.action.openSettings'
@@ -67,7 +68,7 @@ class MatlabExtension extends BaseService {
     private readonly serverArgs = getServerArgs(this.diagnosticArgs)
     private registeredSession?: RegisteredSession
     private choosingSession = false
-    private creatingOrUsingPersistentSession = false
+    private readonly sessionConnection = new SessionConnectionState()
     private launcherDeployment?: Promise<string>
 
     private readonly telemetryLogger: TelemetryLogger
@@ -151,7 +152,15 @@ class MatlabExtension extends BaseService {
 
         // Set up MATLAB connection status bar indicator
         this.connectionStatusNotification = vscode.window.createStatusBarItem()
-        this.connectionStatusNotification.text = CONNECTION_STATUS_LABELS.NOT_CONNECTED
+        this.updateConnectionStatusBar()
+        this.own(this.mvm.on(MVM.Events.stateChanged, (_previous: MatlabMVMConnectionState, state: MatlabMVMConnectionState) => {
+            if (state === MatlabMVMConnectionState.DISCONNECTED) {
+                this.sessionConnection.release = undefined
+            } else if (this.sessionConnection.status !== 'disconnected') {
+                this.sessionConnection.release = this.mvm.getMatlabRelease() ?? undefined
+            }
+            this.updateConnectionTooltip()
+        }))
         this.connectionStatusNotification.command = CONNECTION_STATUS_COMMAND
         this.connectionStatusNotification.show()
 
@@ -161,6 +170,7 @@ class MatlabExtension extends BaseService {
         this.own(
             vscode.commands.registerCommand(CONNECTION_STATUS_COMMAND, () => this.handleChangeMatlabConnection()),
             vscode.commands.registerCommand('matlab.installSessionLauncher', () => this.installSessionLauncher(context, true)),
+            vscode.commands.registerCommand('matlab.manageSessions', () => manageSessions(() => this.sessionConnection.activeSession)),
 
             vscode.commands.registerCommand('matlab.runFile', async () => await this.executionCommandProvider.handleRunFile()),
             vscode.commands.registerCommand('matlab.runSection', () => concise.runSection()),
@@ -251,6 +261,7 @@ class MatlabExtension extends BaseService {
      * @param connectionAction The action - either 'connect' or 'disconnect'
      */
     sendConnectionActionNotification (connectionAction: 'connect' | 'disconnect', createNew = false): void {
+        if (connectionAction === 'connect' && createNew) this.sessionConnection.requestNewSession()
         void this.client.sendNotification(Notification.MatlabConnectionClientUpdate, {
             connectionAction,
             ...(createNew ? { createNew } : {})
@@ -316,16 +327,31 @@ class MatlabExtension extends BaseService {
             clientOptions
         )
 
+        this.own(client.onDidChangeState(({ newState }) => {
+            if (newState !== State.Running) {
+                this.sessionConnection.resetServer(newState === State.Starting ? this.registeredSession : undefined)
+                this.updateConnectionStatusBar()
+            }
+        }))
+
         // Register the launch request before LS initialization, including onStart.
         this.own(client.onRequest('matlab/session/createPersistent', async ({ launchDesktop }: { launchDesktop: boolean }) => {
-            this.creatingOrUsingPersistentSession = true
+            const attempt = this.sessionConnection.beginPersistentLaunch()
+            if (attempt === undefined) {
+                throw new ResponseError(LSPErrorCodes.RequestFailed, 'The MATLAB connection attempt is no longer current.')
+            }
             const installPath = vscode.workspace.getConfiguration('MATLAB').get<string>('installPath', '').trim()
             const folder = vscode.workspace.workspaceFolders?.[0]?.uri
             try {
-                return await launchPersistentMatlab(
+                const session: RegisteredSession = await launchPersistentMatlab(
                     context.asAbsolutePath(path.join('scripts', 'LaunchMATLAB.ps1')),
-                    installPath, launchDesktop === true, folder?.scheme === 'file' ? folder.fsPath : undefined
+                    installPath, launchDesktop, folder?.scheme === 'file' ? folder.fsPath : undefined
                 )
+                if (!this.sessionConnection.completePersistentLaunch(attempt, session)) {
+                    throw new Error('The MATLAB connection attempt ended while MATLAB was starting.')
+                }
+                const { endpoint, certificatePath, apiKeyPath, release } = session
+                return { url: endpoint, certificatePath, apiKeyPath, release }
             } catch (error) {
                 throw new ResponseError(LSPErrorCodes.RequestFailed, error instanceof Error ? error.message : 'The MATLAB launcher failed.')
             }
@@ -333,7 +359,9 @@ class MatlabExtension extends BaseService {
 
         // Set up notification listeners
         this.own(
-            client.onNotification(Notification.MatlabConnectionServerUpdate, (data: { connectionStatus: string }) => this.handleConnectionStatusChange(data)),
+            client.onNotification(Notification.MatlabConnectionServerUpdate, (data: { connectionStatus: ConnectionStatus }) => {
+                if (client.isRunning()) this.handleConnectionStatusChange(data)
+            }),
             client.onNotification(Notification.MatlabLaunchFailed, () => this.handleMatlabLaunchFailed()),
             client.onNotification(Notification.MatlabFeatureUnavailable, () => this.handleFeatureUnavailable()),
             client.onNotification(Notification.MatlabFeatureUnavailableNoMatlab, () => this.handleFeatureUnavailableWithNoMatlab()),
@@ -359,7 +387,7 @@ class MatlabExtension extends BaseService {
         const isSignInEnabled = LicensingUtils.isSignInSettingEnabled()
         const signOut = 'Sign Out of MATLAB'
         const isLicensed = LicensingUtils.getMinimalLicensingInfo() !== ''
-        const isMatlabConnecting = this.connectionStatusNotification.text === CONNECTION_STATUS_LABELS.CONNECTING
+        const isMatlabConnecting = this.sessionConnection.status === 'connecting'
 
         // Only show signout option when signin setting is enabled, MATLAB is connected and is licensed
         if (isSignInEnabled && isLicensed && this.isMatlabConnected()) {
@@ -399,7 +427,7 @@ class MatlabExtension extends BaseService {
         }
         this.choosingSession = true
         try {
-            const sessions = await discoverMatlabSessions()
+            const sessions: RegisteredSession[] = await discoverMatlabSessions()
             let selected: RegisteredSession | undefined
             if (sessions.length > 0) {
                 type SessionItem = vscode.QuickPickItem & { session?: RegisteredSession }
@@ -419,24 +447,24 @@ class MatlabExtension extends BaseService {
                 selected = choice.session
             }
 
-            if (this.isMatlabConnected() || this.connectionStatusNotification.text === CONNECTION_STATUS_LABELS.CONNECTING) {
+            if (this.sessionConnection.status !== 'disconnected') {
                 return
             }
             if (selected?.id !== this.registeredSession?.id || !this.client.isRunning()) {
                 this.registeredSession = selected
                 const args = getServerArgs(this.diagnosticArgs)
-                if (selected) {
+                if (selected !== undefined) {
                     args.push(`--matlabUrl=${selected.endpoint}`,
                         `--matlabCertificatePath=${selected.certificatePath}`,
                         `--matlabApiKeyPath=${selected.apiKeyPath}`,
                         `--matlabRelease=${selected.release}`)
                 }
                 this.serverArgs.splice(0, this.serverArgs.length, ...args)
-                if (selected || !this.client.isRunning()) await this.client.restart()
+                if (selected !== undefined || !this.client.isRunning()) await this.client.restart()
             }
             this.sendConnectionActionNotification('connect', selected == null)
-        } catch (error) {
-            this.client.outputChannel.appendLine(`MATLAB session selection failed: ${String(error)}`)
+        } catch {
+            this.client.outputChannel.appendLine('MATLAB session selection failed.')
             void vscode.window.showErrorMessage('Could not select a MATLAB session. See MATLAB Language Server Output for details.')
         } finally {
             this.choosingSession = false
@@ -473,13 +501,10 @@ class MatlabExtension extends BaseService {
     /**
      * Checks if a connection to MATLAB is currently established.
      *
-     * This function determines the connection status by checking if the connection status
-     * notification text includes a specific label indicating a successful connection.
-     *
      * @returns `true` if MATLAB is connected, otherwise `false`.
      */
     private isMatlabConnected (): boolean {
-        return this.connectionStatusNotification.text.includes(CONNECTION_STATUS_LABELS.CONNECTED)
+        return this.sessionConnection.status === 'connected'
     }
 
     /**
@@ -488,43 +513,76 @@ class MatlabExtension extends BaseService {
      *
      * @param data The notification data
      */
-    private handleConnectionStatusChange (data: { connectionStatus: string }): void {
-        if (data.connectionStatus === 'connected') {
+    private handleConnectionStatusChange ({ connectionStatus }: { connectionStatus: ConnectionStatus }): void {
+        const target = this.sessionConnection.connectingTarget
+        const wasTemporary = this.sessionConnection.type === 'Temporary'
+        this.sessionConnection.updateStatus(connectionStatus)
+        this.updateConnectionStatusBar()
+
+        if (connectionStatus === 'disconnected') {
+            this.terminalService.closeTerminal()
+            if (target !== undefined) {
+                void vscode.window.showErrorMessage(
+                    `Could not connect to ${target.name}. See MATLAB Language Server Output for details.`
+                )
+            } else if (wasTemporary) {
+                this.offerMatlabRestart()
+            }
+        }
+    }
+
+    private updateConnectionStatusBar (): void {
+        const { status } = this.sessionConnection
+        if (status === 'connected') {
             this.connectionStatusNotification.text = CONNECTION_STATUS_LABELS.CONNECTED
             const licensingInfo = LicensingUtils.getMinimalLicensingInfo()
 
             if (LicensingUtils.isSignInSettingEnabled() && licensingInfo !== '') {
                 this.connectionStatusNotification.text += licensingInfo
             }
-        } else if (data.connectionStatus === 'disconnected') {
-            this.terminalService.closeTerminal()
-            if (this.registeredSession && this.connectionStatusNotification.text === CONNECTION_STATUS_LABELS.CONNECTING) {
-                void vscode.window.showErrorMessage(
-                    `Could not connect to ${this.registeredSession.name}. See MATLAB Language Server Output for details.`
-                )
-            } else if (!this.registeredSession && !this.creatingOrUsingPersistentSession && this.isMatlabConnected()) {
-                const message = NotificationConstants.MATLAB_CLOSED.message
-                const options = NotificationConstants.MATLAB_CLOSED.options
-                vscode.window.showWarningMessage(message, ...options
-                ).then(choice => {
-                    if (choice != null) {
-                        // Selected to restart MATLAB
-                        this.telemetryLogger.logEvent({
-                            eventKey: 'ML_VS_CODE_ACTIONS',
-                            data: {
-                                action_type: 'restartMATLAB',
-                                result: ''
-                            }
-                        })
-                        this.sendConnectionActionNotification('connect')
-                    }
-                }, reject => console.error(reject))
-            }
-            this.creatingOrUsingPersistentSession = false
-            this.connectionStatusNotification.text = CONNECTION_STATUS_LABELS.NOT_CONNECTED
-        } else if (data.connectionStatus === 'connecting') {
-            this.connectionStatusNotification.text = CONNECTION_STATUS_LABELS.CONNECTING
+        } else {
+            this.connectionStatusNotification.text = status === 'connecting'
+                ? CONNECTION_STATUS_LABELS.CONNECTING
+                : CONNECTION_STATUS_LABELS.NOT_CONNECTED
         }
+        this.updateConnectionTooltip()
+    }
+
+    private updateConnectionTooltip (): void {
+        const { status, activeSession, type } = this.sessionConnection
+        const label = status === 'connected' ? 'Connected' : status === 'connecting' ? 'Establishing Connection' : 'Not Connected'
+        const lines = [`Connection Status: ${label}`]
+        if (status === 'connected') {
+            const release = activeSession?.release ?? this.sessionConnection.release
+            if (release !== undefined) lines.push(`MATLAB Release: ${release}`)
+            if (activeSession !== undefined) {
+                lines.push(`Session Name: ${activeSession.name}`, `PID: ${activeSession.pid}`,
+                    `Launch Mode: ${activeSession.desktop ? 'Desktop' : 'Headless'}`)
+            }
+            if (type !== undefined) {
+                lines.push(`Session Type: ${type}`)
+                lines.push(type === 'Persistent'
+                    ? 'Disconnect leaves MATLAB running.'
+                    : 'Disconnect closes MATLAB.')
+            }
+        }
+        this.connectionStatusNotification.tooltip = lines.join('\n')
+    }
+
+    private offerMatlabRestart (): void {
+        const { message, options } = NotificationConstants.MATLAB_CLOSED
+        void vscode.window.showWarningMessage(message, ...options).then(choice => {
+            if (choice != null) {
+                this.telemetryLogger.logEvent({
+                    eventKey: 'ML_VS_CODE_ACTIONS',
+                    data: {
+                        action_type: 'restartMATLAB',
+                        result: ''
+                    }
+                })
+                this.sendConnectionActionNotification('connect')
+            }
+        }, reject => console.error(reject))
     }
 
     /**

@@ -57,10 +57,7 @@ async function waitForMatlabRegistration(registryRoot, id, timeout = 90000) {
     } catch {
       throw new Error('Could not read the MATLAB session registration.');
     }
-    if (session) {
-      const { endpoint, certificatePath, apiKeyPath, release } = session;
-      return { url: endpoint, certificatePath, apiKeyPath, release };
-    }
+    if (session) return session;
 
     const remaining = deadline - performance.now();
     if (remaining <= 0) {

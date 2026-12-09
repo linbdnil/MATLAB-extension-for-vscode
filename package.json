@@ -28,6 +28,7 @@
 		"onTerminalProfile:matlab.terminal-profile",
 		"onView:workspaceBrowserSidebarView",
 		"onCommand:matlab.installSessionLauncher",
+		"onCommand:matlab.manageSessions",
 		"onCommand:matlabConciseOpen.resolveSymbol",
 		"onCommand:matlabConciseOpen.startSymbolBridge",
 		"onCommand:matlabConciseOpen.runSectionAndAdvance"
@@ -45,6 +46,10 @@
 			{
 				"command": "matlab.installSessionLauncher",
 				"title": "MATLAB: Install Session Launcher"
+			},
+			{
+				"command": "matlab.manageSessions",
+				"title": "MATLAB: Manage Sessions"
 			},
 			{
 				"command": "matlab.changeMatlabConnection",
