@@ -1,0 +1,28 @@
+# Windows MATLAB Session Launcher
+
+The MATLAB extension checks and installs the user-level launcher in the background on first activation. Run **MATLAB: Install Session Launcher** from the Command Palette to retry or repair the deployment. VS Code and Cursor use the same per-user location.
+
+Open PowerShell and run:
+
+```powershell
+$launcher = "$env:LOCALAPPDATA\MATLABSessionManager\launcher\LaunchMATLAB.ps1"
+& $launcher -MatlabExe 'C:\Program Files\MATLAB\R2026b\bin\matlab.exe'
+```
+
+Desktop is the default. Append `-Headless` for a session without a visible MATLAB Desktop. Omit `-MatlabExe` to use the MATLAB executable on PATH, or add `-Name 'My MATLAB'` to label the session in the editor's session picker. The deployed launcher can run while the editor is closed. Open the editor later and choose the running session from the MATLAB connection menu.
+
+For a Windows shortcut, set its target to the following command, replacing the launcher and MATLAB executable paths with the absolute paths on your machine:
+
+```text
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\you\AppData\Local\MATLABSessionManager\launcher\LaunchMATLAB.ps1" -MatlabExe "C:\Program Files\MATLAB\R2026b\bin\matlab.exe"
+```
+
+Add `-Headless` to the target for a separate headless shortcut. The extension does not edit shortcuts.
+
+## Deployment and updates
+
+`%LOCALAPPDATA%\MATLABSessionManager\launcher` holds the fixed `LaunchMATLAB.ps1`, the `current.json` pointer and immutable payloads in `versions`. The sibling `sessions` registry retains its existing layout. Sessions started inside the extension still use that extension's packaged launcher.
+
+`npm run compile` inventories the launcher and complete MATLAB initialization tree in `out/launcher-deployment.json`. A deployment identifier combines the monotonic revision in `scripts/launcher-release.json` with a SHA-256 fingerprint. Increase the revision whenever those payload files change for a release, including updates to `server/matlab`. The fingerprint treats CRLF and LF as equivalent in MATLAB and PowerShell source files; other files are hashed as bytes. Builds with different payloads at the same revision require a new revision before they can replace each other.
+
+Updates verify the staged files before publishing a version and atomically replacing the pointer. An older build cannot downgrade the current deployment. Repair can publish a fresh copy of the same version while keeping the old directory. Existing MATLAB processes retain their original initialization files. Old payloads are kept on disk.

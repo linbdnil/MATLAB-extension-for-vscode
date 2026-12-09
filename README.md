@@ -143,6 +143,9 @@ By default, the extension starts MATLAB in the background when you open a MATLAB
 * `never` — Never start MATLAB.
 Note: Some functionality is available only with MATLAB running in the background.
 
+#### Independent MATLAB Sessions on Windows
+Use **MATLAB: Install Session Launcher** to install or repair the user-level launcher. See the [Session Launcher guide](docs/session-launcher.md) for PowerShell and Windows shortcut examples.
+
 #### MATLAB Max File Size for Analysis Setting
 By default, the extension analyzes all files, regardless of their size, for features such as linting, code navigation, and symbol renaming. To limit the maximum number of characters a file can contain, set the `MATLAB.maxFileSizeForAnalysis` setting. For example, to limit the number of characters to 50,000, set the `MATLAB.maxFileSizeForAnalysis` setting to `50000`. If a file contains more than the maximum number of characters, features such as linting, code navigation, and symbol renaming are disabled for that file. To remove the limit and analyze all files regardless of their size, set the `MATLAB.maxFileSizeForAnalysis` setting to `0`.
 

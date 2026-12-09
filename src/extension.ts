@@ -30,6 +30,7 @@ import MatlabProjectService from './services/projects/MatlabProjectService'
 import MatlabTestService from './services/testing/MatlabTestService'
 import { discoverMatlabSessions } from './services/matlab/SessionDiscovery'
 import { launchPersistentMatlab } from './services/matlab/SessionLauncher'
+import { deploySessionLauncher } from './services/matlab/LauncherDeployment'
 
 type RegisteredSession = Awaited<ReturnType<typeof discoverMatlabSessions>>[number]
 
@@ -46,6 +47,7 @@ export let extension: MatlabExtension | null = null
 
 export async function activate (context: vscode.ExtensionContext): Promise<MatlabExtension['symbolApi']> {
     extension = new MatlabExtension(context)
+    if (process.platform === 'win32') void extension.installSessionLauncher(context, false)
     await extension.start()
     return extension.symbolApi
 }
@@ -66,6 +68,7 @@ class MatlabExtension extends BaseService {
     private registeredSession?: RegisteredSession
     private choosingSession = false
     private creatingOrUsingPersistentSession = false
+    private launcherDeployment?: Promise<string>
 
     private readonly telemetryLogger: TelemetryLogger
     private readonly sectionModel: SectionModel
@@ -157,6 +160,7 @@ class MatlabExtension extends BaseService {
         // =============== Setup VS Code Commands =============== //
         this.own(
             vscode.commands.registerCommand(CONNECTION_STATUS_COMMAND, () => this.handleChangeMatlabConnection()),
+            vscode.commands.registerCommand('matlab.installSessionLauncher', () => this.installSessionLauncher(context, true)),
 
             vscode.commands.registerCommand('matlab.runFile', async () => await this.executionCommandProvider.handleRunFile()),
             vscode.commands.registerCommand('matlab.runSection', () => concise.runSection()),
@@ -221,6 +225,20 @@ class MatlabExtension extends BaseService {
             this.own(vscode.workspace.onDidGrantWorkspaceTrust(async () => {
                 await this.client.start()
             }))
+        }
+    }
+
+    async installSessionLauncher (context: vscode.ExtensionContext, manual: boolean): Promise<void> {
+        this.launcherDeployment ??= deploySessionLauncher(context.extensionPath).finally(() => {
+            this.launcherDeployment = undefined
+        })
+        try {
+            const launcherPath = await this.launcherDeployment
+            if (manual) void vscode.window.showInformationMessage('MATLAB Session Launcher is ready at ' + launcherPath)
+        } catch (error) {
+            const detail = error instanceof Error ? error.message : String(error)
+            this.client.outputChannel.appendLine('MATLAB Session Launcher deployment failed: ' + detail)
+            if (manual) void vscode.window.showErrorMessage('Could not install the MATLAB Session Launcher. ' + detail)
         }
     }
 

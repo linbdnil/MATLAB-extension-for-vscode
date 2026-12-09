@@ -27,6 +27,7 @@
 		"onLanguage:matlab",
 		"onTerminalProfile:matlab.terminal-profile",
 		"onView:workspaceBrowserSidebarView",
+		"onCommand:matlab.installSessionLauncher",
 		"onCommand:matlabConciseOpen.resolveSymbol",
 		"onCommand:matlabConciseOpen.startSymbolBridge",
 		"onCommand:matlabConciseOpen.runSectionAndAdvance"
@@ -41,6 +42,10 @@
 	},
 	"contributes": {
 		"commands": [
+			{
+				"command": "matlab.installSessionLauncher",
+				"title": "MATLAB: Install Session Launcher"
+			},
 			{
 				"command": "matlab.changeMatlabConnection",
 				"title": "MATLAB: Change MATLAB Connection"
@@ -1061,7 +1066,7 @@
 	},
 	"scripts": {
 		"vscode:prepublish": "npm run compile && cd server && npm prune --production && cd ..",
-		"compile": "tsc -p ./ && npm run copy-wsb-resources && npm run copy-vv-resources && webpack && cd server && npm run compile && cd ..",
+		"compile": "tsc -p ./ && node ./build/createLauncherManifest.js && npm run copy-wsb-resources && npm run copy-vv-resources && webpack && cd server && npm run compile && cd ..",
 		"watch": "tsc -watch -p ./ && npm run copy-wsb-resources && cd server && npm run watch && webpack --watch && cd ..",
 		"test-setup": "npm run compile && npm run lint && npm run copy-test-files && npm run copy-config-files",
 		"copy-test-files": "cd src && copyfiles ./test/test-files/**/*.m ./../out/ && copyfiles ./test/test-files/**/*.toml ./../out/ && copyfiles ./test/test-files/**/*.json ./../out/ && cd ..",
