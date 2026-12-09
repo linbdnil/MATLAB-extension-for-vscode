@@ -67,6 +67,12 @@ export class SessionConnectionState {
         this.startupTargetUncertain = false
     }
 
+    renameSession (identity: SessionIdentity, name: string): void {
+        for (const session of [this.startupSession, this.createdSession, this.activeSession]) {
+            if (session !== undefined && isSameSession(session, identity)) session.name = name
+        }
+    }
+
     requestNewSession (): void {
         // A reused LS may already have started an implicit connection before receiving createNew.
         if (this.startupSession !== undefined) this.startupTargetUncertain = true

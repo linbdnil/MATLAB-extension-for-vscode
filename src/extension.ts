@@ -33,7 +33,8 @@ import { launchPersistentMatlab } from './services/matlab/SessionLauncher'
 import { deploySessionLauncher } from './services/matlab/LauncherDeployment'
 
 import { manageSessions } from './services/matlab/ManageSessions'
-import { ConnectionStatus, RegisteredSession, SessionConnectionState } from './services/matlab/SessionConnectionState'
+import { ConnectionStatus, isSameSession, RegisteredSession, SessionConnectionState, SessionIdentity } from './services/matlab/SessionConnectionState'
+import { SessionRegistry } from './services/matlab/SessionRegistry'
 
 const CONNECTION_STATUS_COMMAND = 'matlab.changeMatlabConnection'
 const OPEN_SETTINGS_COMMAND = 'workbench.action.openSettings'
@@ -167,10 +168,13 @@ class MatlabExtension extends BaseService {
         this.own(this.connectionStatusNotification)
 
         // =============== Setup VS Code Commands =============== //
+        const registry = new SessionRegistry(context.asAbsolutePath(path.join('scripts', 'ManageSessionRegistry.ps1')))
         this.own(
             vscode.commands.registerCommand(CONNECTION_STATUS_COMMAND, () => this.handleChangeMatlabConnection()),
             vscode.commands.registerCommand('matlab.installSessionLauncher', () => this.installSessionLauncher(context, true)),
-            vscode.commands.registerCommand('matlab.manageSessions', () => manageSessions(() => this.sessionConnection.activeSession)),
+            vscode.commands.registerCommand('matlab.manageSessions', () => manageSessions(
+                () => this.sessionConnection.activeSession, registry, (session, name) => this.updateSessionName(session, name)
+            )),
 
             vscode.commands.registerCommand('matlab.runFile', async () => await this.executionCommandProvider.handleRunFile()),
             vscode.commands.registerCommand('matlab.runSection', () => concise.runSection()),
@@ -546,6 +550,14 @@ class MatlabExtension extends BaseService {
                 : CONNECTION_STATUS_LABELS.NOT_CONNECTED
         }
         this.updateConnectionTooltip()
+    }
+
+    private updateSessionName (session: SessionIdentity, name: string): void {
+        if (isSameSession(this.registeredSession, session) && this.registeredSession !== undefined) {
+            this.registeredSession.name = name
+        }
+        this.sessionConnection.renameSession(session, name)
+        if (isSameSession(this.sessionConnection.activeSession, session)) this.updateConnectionTooltip()
     }
 
     private updateConnectionTooltip (): void {
