@@ -42,7 +42,7 @@ Place `enableExecutionCodeActions` directly under the language server's `setting
 
 You can invoke a cached Run Code Action again after the previous execution settles and MATLAB reports an idle prompt. Each invocation gets its own execution progress, and Run File revalidates the saved file and MATLAB path each time. Request a fresh action after changing or reopening the document, or after reconnecting MATLAB.
 
-With a Language Server build that includes ZED-4D2, run a long MATLAB command, then move the cursor or change the selection to refresh Zed's Code Actions. Select **MATLAB: Interrupt Session** while the Run is still active. This action applies to the shared MATLAB session and may affect other work in it. The confirmation reports that the LS requested an interrupt. Check MATLAB or the original Run's progress for what happens next.
+With a Language Server build that includes ZED-4D2, run a long MATLAB command, then click back into the editor or change the selection before reopening Code Actions. Zed can reuse its cached menu if you simply reopen it. Select **MATLAB: Interrupt Session** while the Run is still active. This action applies to the shared MATLAB session and may affect other work in it. The confirmation reports that the LS requested an interrupt. Check MATLAB or the original Run's progress for what happens next.
 
 If a Chinese input method intercepts `Ctrl+.`, invoke Code Actions from the command palette or switch input methods.
 
