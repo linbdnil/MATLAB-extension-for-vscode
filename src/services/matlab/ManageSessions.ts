@@ -7,6 +7,7 @@ import { SessionRegistry, validateSessionName } from './SessionRegistry'
 export async function manageSessions (
     getActiveSession: () => SessionIdentity | undefined,
     registry: SessionRegistry,
+    terminate: (session: SessionMetadata, force: boolean) => Promise<void>,
     updateSessionName: (session: SessionIdentity, name: string) => void
 ): Promise<void> {
     type SessionItem = vscode.QuickPickItem & { session?: SessionMetadata }
@@ -54,7 +55,10 @@ export async function manageSessions (
             }
             const copy = { label: 'Copy Session Details', detail: details.detail }
             const rename = { label: 'Rename Session' }
-            const action = await vscode.window.showQuickPick([details, copy, rename, { label: 'Back to Sessions' }], {
+            const quit = { label: 'Quit MATLAB...' }
+            const force = { label: 'Force Terminate Session...' }
+            const terminationActions = isSameSession(getActiveSession(), session) ? [quit, force] : [force]
+            const action = await vscode.window.showQuickPick([details, copy, rename, ...terminationActions, { label: 'Back to Sessions' }], {
                 title: session.name,
                 placeHolder: details.label + (details.description !== undefined ? ` · ${details.description}` : '')
             })
@@ -62,6 +66,9 @@ export async function manageSessions (
             if (action === copy) {
                 await vscode.env.clipboard.writeText(formatSessionDetails(session))
                 void vscode.window.showInformationMessage('MATLAB session details copied.')
+            } else if (action === quit || action === force) {
+                await terminate(session, action === force)
+                sessions = undefined
             } else if (action === rename) {
                 const name = await vscode.window.showInputBox({
                     title: 'Rename MATLAB Session',

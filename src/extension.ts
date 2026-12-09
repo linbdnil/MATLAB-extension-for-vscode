@@ -35,6 +35,7 @@ import { deploySessionLauncher } from './services/matlab/LauncherDeployment'
 import { manageSessions } from './services/matlab/ManageSessions'
 import { ConnectionStatus, isSameSession, RegisteredSession, SessionConnectionState, SessionIdentity } from './services/matlab/SessionConnectionState'
 import { SessionRegistry } from './services/matlab/SessionRegistry'
+import { SessionTermination } from './services/matlab/SessionTermination'
 
 const CONNECTION_STATUS_COMMAND = 'matlab.changeMatlabConnection'
 const OPEN_SETTINGS_COMMAND = 'workbench.action.openSettings'
@@ -69,6 +70,7 @@ class MatlabExtension extends BaseService {
     private readonly serverArgs = getServerArgs(this.diagnosticArgs)
     private registeredSession?: RegisteredSession
     private choosingSession = false
+    private readonly sessionTermination: SessionTermination
     private readonly sessionConnection = new SessionConnectionState()
     private launcherDeployment?: Promise<string>
 
@@ -169,11 +171,14 @@ class MatlabExtension extends BaseService {
 
         // =============== Setup VS Code Commands =============== //
         const registry = new SessionRegistry(context.asAbsolutePath(path.join('scripts', 'ManageSessionRegistry.ps1')))
+        this.sessionTermination = new SessionTermination(this.mvm, registry, () => this.sessionConnection.activeSession)
+        this.own(...this.sessionTermination.listeners)
         this.own(
             vscode.commands.registerCommand(CONNECTION_STATUS_COMMAND, () => this.handleChangeMatlabConnection()),
             vscode.commands.registerCommand('matlab.installSessionLauncher', () => this.installSessionLauncher(context, true)),
             vscode.commands.registerCommand('matlab.manageSessions', () => manageSessions(
-                () => this.sessionConnection.activeSession, registry, (session, name) => this.updateSessionName(session, name)
+                () => this.sessionConnection.activeSession, registry,
+                (session, force) => this.sessionTermination.run(session, force), (session, name) => this.updateSessionName(session, name)
             )),
 
             vscode.commands.registerCommand('matlab.runFile', async () => await this.executionCommandProvider.handleRunFile()),
@@ -333,6 +338,7 @@ class MatlabExtension extends BaseService {
 
         this.own(client.onDidChangeState(({ newState }) => {
             if (newState !== State.Running) {
+                this.sessionTermination.reset()
                 this.sessionConnection.resetServer(newState === State.Starting ? this.registeredSession : undefined)
                 this.updateConnectionStatusBar()
             }
@@ -520,6 +526,7 @@ class MatlabExtension extends BaseService {
     private handleConnectionStatusChange ({ connectionStatus }: { connectionStatus: ConnectionStatus }): void {
         const target = this.sessionConnection.connectingTarget
         const wasTemporary = this.sessionConnection.type === 'Temporary'
+        if (connectionStatus !== 'connected') this.sessionTermination.reset()
         this.sessionConnection.updateStatus(connectionStatus)
         this.updateConnectionStatusBar()
 

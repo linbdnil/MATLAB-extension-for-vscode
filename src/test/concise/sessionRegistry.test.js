@@ -122,6 +122,15 @@ test('Windows registry rename serializes writers, preserves ACL and only replace
   assert.equal(JSON.parse(await fs.readFile(desktop.recordPath, 'utf8')).name, '第二个 "writer"');
   assert.deepEqual(await registry.scanStale(), []);
   await assert.rejects(registry.rename({ ...desktop.record, startedAt: '2026-12-09T00:00:00.0000000Z' }, 'Wrong identity'));
+  const reused = await recordAt(sessions, { pid: child.pid });
+  assert.equal(await registry.processAction(reused.record, 'force'), 'reused');
+  assert.equal(await registry.processAction(desktop.record, 'check'), 'live');
+  await assert.rejects(registry.processAction({ ...desktop.record, pid: child.pid + 1 }, 'force'));
+  const exited = once(child, 'exit');
+  assert.equal(await registry.processAction(desktop.record, 'force'), 'exited');
+  await exited;
+  assert.equal(await registry.processAction(desktop.record, 'force'), 'exited');
+  await fs.access(desktop.recordPath);
 });
 
 test('Windows cleanup requires definite stale evidence and preserves uncertain or unsafe registrations', windowsOnly, async t => {
@@ -138,6 +147,8 @@ test('Windows cleanup requires definite stale evidence and preserves uncertain o
     'Set-Acl -LiteralPath $env:MATLAB_TEST_RECORD -AclObject $acl'
   ].join('\n'), { MATLAB_TEST_RECORD: unreadable.recordPath });
   await assert.rejects(fs.readFile(unreadable.recordPath));
+  await assert.rejects(registry.processAction(unreadable.record, 'force'));
+  assert.equal(await registry.processAction(unknown.record, 'force'), 'unverified');
   const { stdout: queryStatus } = await powershell([
     '$process = [Diagnostics.Process]::GetProcessById(4)',
     "try { $null = $process.StartTime.ToUniversalTime(); 'readable' } catch { 'unreadable' }"

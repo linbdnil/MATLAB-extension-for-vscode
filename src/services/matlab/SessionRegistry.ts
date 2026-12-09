@@ -28,7 +28,11 @@ export class SessionRegistry {
         return await this.run('cleanup', { sessions: sessions.map(({ id, pid, startedAt }) => ({ id, pid, startedAt })) }) as number
     }
 
-    private async run (action: 'rename' | 'scan' | 'cleanup', data: object = {}): Promise<unknown> {
+    async processAction ({ id, pid, startedAt }: SessionIdentity, action: 'force' | 'check' | 'wait'): Promise<string> {
+        return await this.run(action, { session: { id, pid, startedAt } }) as string
+    }
+
+    private async run (action: 'rename' | 'scan' | 'cleanup' | 'force' | 'check' | 'wait', data: object = {}): Promise<unknown> {
         if (this.root === undefined || process.env.SystemRoot === undefined || process.platform !== 'win32') {
             throw new Error('Session registry management requires a local Windows environment.')
         }

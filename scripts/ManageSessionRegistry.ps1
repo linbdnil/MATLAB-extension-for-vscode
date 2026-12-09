@@ -146,6 +146,65 @@ function Set-SessionName([string]$Directory, [string]$Raw, $Span, [string]$Name)
     }
 }
 
+function Invoke-ProcessAction($Record, [string]$Action) {
+    if (!('RegistryProcess' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+public static class RegistryProcess {
+    [DllImport("kernel32.dll", SetLastError=true)] static extern SafeWaitHandle OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool GetProcessTimes(SafeWaitHandle h, out long created, out long exit, out long kernel, out long user);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern bool QueryFullProcessImageName(SafeWaitHandle h, uint flags, StringBuilder image, ref uint size);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern bool TerminateProcess(SafeWaitHandle h, uint code);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern uint WaitForSingleObject(SafeWaitHandle h, uint timeout);
+
+    static bool Exited(SafeWaitHandle handle, uint timeout) {
+        uint result = WaitForSingleObject(handle, timeout);
+        if (result == 0) return true;
+        if (result == 258) return false;
+        throw new Win32Exception();
+    }
+
+    public static string Run(int pid, long expected, string action) {
+        const uint synchronize = 0x100000, query = 0x1000, terminate = 1;
+        bool force = action == "force";
+        using (var handle = OpenProcess(synchronize | query | (force ? terminate : 0), false, pid)) {
+            if (handle.IsInvalid) {
+                int error = Marshal.GetLastWin32Error();
+                if (error == 87) return "exited";
+                throw new Win32Exception(error);
+            }
+            if (Exited(handle, 0)) return "exited";
+            long created, exit, kernel, user;
+            if (!GetProcessTimes(handle, out created, out exit, out kernel, out user)) throw new Win32Exception();
+            if (created != expected) return "reused";
+            var image = new StringBuilder(32768);
+            uint length = (uint)image.Capacity;
+            if (!QueryFullProcessImageName(handle, 0, image, ref length)) throw new Win32Exception();
+            if (!String.Equals(Path.GetFileName(image.ToString()), "MATLAB.exe", StringComparison.OrdinalIgnoreCase)) return "unverified";
+            if (action == "check") return "live";
+            if (force && !TerminateProcess(handle, 1)) {
+                int error = Marshal.GetLastWin32Error();
+                if (Exited(handle, 0)) return "exited";
+                throw new Win32Exception(error);
+            }
+            return Exited(handle, 15000) ? "exited" : "timeout";
+        }
+    }
+}
+'@
+    }
+    $expected = [DateTimeOffset]::ParseExact($Record.startedAt, 'yyyy-MM-ddTHH:mm:ss.fffffffZ',
+        [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal)
+    return [RegistryProcess]::Run([int]$Record.pid, $expected.ToFileTime(), $Action)
+}
+
+
 function Invoke-SessionAction($Expected, [string]$Action) {
     if ($Expected.id -isnot [string] -or $Expected.id -cnotmatch $idPattern) { throw 'Invalid session ID.' }
     $directory = [IO.Path]::Combine($sessions, 'session-' + $Expected.id)
@@ -156,6 +215,7 @@ function Invoke-SessionAction($Expected, [string]$Action) {
         if (!$locked) { throw 'The registry record is busy.' }
         $entry = Get-SessionRecord $directory $Expected.id
         if (!(Test-SameSession $entry.Record $Expected)) { throw 'The session identity changed.' }
+        if (@('force', 'check', 'wait') -contains $Action) { return Invoke-ProcessAction $entry.Record $Action }
         if ($Action -eq 'rename') {
             if ($request.name -isnot [string] -or [string]::IsNullOrWhiteSpace($request.name) -or
                 $request.name -match '[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]') { throw 'Invalid session name.' }
@@ -215,6 +275,9 @@ switch ($request.action) {
             } catch { continue }
         }
         ConvertTo-Json -InputObject @($stale | Where-Object { $_ }) -Compress
+    }
+    { $_ -in @('force', 'check', 'wait') } {
+        ConvertTo-Json -InputObject (Invoke-SessionAction $request.session $request.action) -Compress
     }
     'rename' {
         if (Invoke-SessionAction $request.session 'rename') { Write-Output 'true' }
