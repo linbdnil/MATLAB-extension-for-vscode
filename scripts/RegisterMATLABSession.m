@@ -15,11 +15,20 @@ end
 
 rmpath(launcherDirectory);
 addpath(languageServerDirectory);
-matlabls.utils.preventSavingFolderToPath(genpath(languageServerDirectory));
-matlabls.setupShadows(languageServerDirectory);
-matlabls.internal.project.ProjectEventManager.setupListeners();
-matlabls.internal.CommunicationManager.initialize();
-matlabls.variableviewer.VariableViewerService.setupListeners();
+if strcmp(getenv('MATLAB_SESSION_INITIALIZER'), 'official')
+    % Use the official initialization in a diagnostic Desktop without transferring ownership.
+    % Disarm its managed-process exit timer before publishing the independent session.
+    clearExitTimer = onCleanup(@matlabls.utils.startupHelper);
+    initmatlabls();
+    clear clearExitTimer
+    fprintf('Session diagnostics: official MATLAB initialization\n');
+else
+    matlabls.utils.preventSavingFolderToPath(genpath(languageServerDirectory));
+    matlabls.setupShadows(languageServerDirectory);
+    matlabls.internal.project.ProjectEventManager.setupListeners();
+    matlabls.internal.CommunicationManager.initialize();
+    matlabls.variableviewer.VariableViewerService.setupListeners();
+end
 
 port = double(matlabls.internal.CommunicationManager.getSecurePort());
 validateattributes(port, {'double'}, {'scalar', 'integer', '>=', 1, '<=', 65535});

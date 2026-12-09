@@ -227,6 +227,35 @@ test('blank copy runs by name, filters blanked breakpoints, and keeps the snapsh
   await assert.rejects(fs.stat(file), { code: 'ENOENT' });
 });
 
+test('a missing breakpoint status response releases the section without executing it', async t => {
+  const h = await harness(t, { breakpointLines: [4] });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let enteredQuery;
+  const entered = new Promise(resolve => { enteredQuery = resolve; });
+  const cleanup = [];
+  let folder;
+  h.mvm.feval = async (name, count, values) => {
+    if (name === 'addpath') folder = values[0];
+    if (name === 'which') return { result: [path.join(folder, values[0] + '.m')] };
+    if (name === 'evalin') {
+      if (!values[1].includes('dbstatus(')) return { result: [JSON.stringify({ ranges: [7, 9] })] };
+      enteredQuery();
+      return await new Promise(() => {});
+    }
+    if (name === 'dbclear' || name === 'rmpath') cleanup.push(name);
+  };
+  h.mvm.eval = assert.fail;
+  h.mvm.interrupt = assert.fail;
+  const running = h.runner.run(h.document, args, h.mvm, { start: 2, end: 3 });
+  const rejected = assert.rejects(running, /Read temporary breakpoints: MATLAB did not respond/);
+  await entered;
+  t.mock.timers.tick(10000);
+  await rejected;
+  assert.equal(h.runner.state, undefined);
+  assert.deepEqual(cleanup, ['dbclear', 'rmpath']);
+  await assert.rejects(fs.stat(folder), { code: 'ENOENT' });
+});
+
 test('a save delivered during natural completion does not interrupt MATLAB cleanup', async t => {
   const h = await harness(t, { hold: true });
   const running = h.runner.run(h.document, args, h.mvm);
@@ -247,6 +276,22 @@ test('a save delivered during natural completion does not interrupt MATLAB clean
   await running;
   assert.equal(clears, 1);
   assert.deepEqual(await fs.readdir(h.directory), ['helper.m', 'original.m']);
+});
+
+test('debug adapter termination leaves section completion to the active MATLAB request', async t => {
+  for (const staleDebugState of [true, false]) {
+    const h = await harness(t, { hold: true });
+    const running = h.runner.run(h.document, args, h.mvm);
+    await h.entered;
+    h.mvm.isDebugging = () => staleDebugState;
+    h.mvm.eval = assert.fail;
+    h.mvm.interrupt = assert.fail;
+    h.listeners.terminated?.(h.vscode.debug.activeDebugSession);
+    assert.equal(h.runner.state.stopped, undefined);
+    h.release();
+    await running;
+    assert.equal(h.runner.state, undefined);
+  }
 });
 
 test('explicit stop still interrupts snapshot execution', async t => {

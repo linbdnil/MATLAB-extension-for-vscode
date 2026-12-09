@@ -2,7 +2,9 @@
 param(
     [string]$MatlabExe,
     [string]$Name,
-    [string]$RegistryRoot = (Join-Path $env:LOCALAPPDATA 'MATLABSessionManager')
+    [string]$RegistryRoot = (Join-Path $env:LOCALAPPDATA 'MATLABSessionManager'),
+    [ValidateSet('register', 'official')]
+    [string]$Initializer = 'register'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,6 +56,7 @@ $startInfo.EnvironmentVariables['MATLAB_SESSION_NAME'] = $Name
 $startInfo.EnvironmentVariables['MATLAB_SESSION_DIRECTORY'] = $sessionDirectory
 $startInfo.EnvironmentVariables['MATLAB_SESSION_LAUNCHER_DIR'] = $PSScriptRoot
 $startInfo.EnvironmentVariables['MATLAB_SESSION_LANGUAGE_SERVER_DIR'] = $matlabLanguageServer
+$startInfo.EnvironmentVariables['MATLAB_SESSION_INITIALIZER'] = $Initializer
 
 try {
     [IO.File]::WriteAllText($apiKeyPath, $apiKey, [Text.Encoding]::ASCII)

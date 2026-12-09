@@ -1,7 +1,7 @@
 // Copyright 2024-2026 The MathWorks, Inc.
 
 import { Notifier } from './MultiClientNotifier'
-import { TextEvent, FEvalResponse, EvalResponse, MVMError, BreakpointResponse, Capability } from './MVMInterface'
+import { TextEvent, FEvalResponse, EvalResponse, MVMError, BreakpointResponse, Capability, PromptState } from './MVMInterface'
 import Notification from '../notifications/Notifications'
 import EventedService from '../services/EventedService'
 import { createResolvablePromise, ResolvablePromise } from '../utils/ResolvablePromise'
@@ -37,7 +37,7 @@ enum Events {
 export class MVM extends EventedService {
     static Events = Events;
 
-    private _requestMap: {[requestId: string]: {promise: ResolvablePromise<unknown>, isUserEval: boolean}} = {}
+    private _requestMap: {[requestId: string]: {promise: ResolvablePromise<unknown>, isUserEval: boolean, kind?: 'eval'}} = {}
     private _pendingUserEvals: number;
 
     private _currentState: MatlabMVMConnectionState = MatlabMVMConnectionState.DISCONNECTED;
@@ -47,7 +47,7 @@ export class MVM extends EventedService {
 
     private _isCurrentlyDebugging = false;
 
-    constructor (private readonly _notifier: Notifier) {
+    constructor (private readonly _notifier: Notifier, private readonly _sessionTrace?: (message: string) => void) {
         super();
 
         // Set up notification handlers
@@ -59,7 +59,13 @@ export class MVM extends EventedService {
             this._notifier.onNotification(Notification.MVMStateChange, this._handleMatlabStateChange.bind(this)),
             this._notifier.onNotification(Notification.MVMText, (data: TextEvent) => this.emit(Events.output, data)),
             this._notifier.onNotification(Notification.MVMClc, () => this.emit(Events.clc)),
-            this._notifier.onNotification(Notification.MVMPromptChange, (data) => this.emit(Events.promptChange, data.state, data.isIdle)),
+            this._notifier.onNotification(Notification.MVMPromptChange, ({ state, isIdle, wireSeq }) => {
+                const sequence = this.hasSessionTracing && Number.isSafeInteger(wireSeq) ? wireSeq : undefined
+                if (this.hasSessionTracing) {
+                    this.traceSession('extension.prompt.receive', { wireSeq: sequence, state: Object.values(PromptState).includes(state) ? state : 'unknown', idle: isIdle === true })
+                }
+                this.emit(Events.promptChange, state, isIdle, sequence)
+            }),
             this._notifier.onNotification(Notification.MVMInputPrompt, (promptString: string) => this.emit(Events.inputPrompt, promptString)),
             this._notifier.onNotification(Notification.DebuggingStateChange, (isDebugging) => {
                 this._isCurrentlyDebugging = isDebugging;
@@ -112,6 +118,14 @@ export class MVM extends EventedService {
         return this._pendingUserEvals > 0;
     }
 
+    get hasSessionTracing (): boolean {
+        return this._sessionTrace !== undefined
+    }
+
+    traceSession (stage: string, fields: Record<string, unknown>): void {
+        this._sessionTrace?.(`[Session Trace] ${JSON.stringify({ ms: Date.now(), stage, ...fields })}`)
+    }
+
     private _handleMatlabStateChange (newState: MatlabStateUpdate): void {
         const oldState = this._currentState;
         this._currentState = MatlabMVMConnectionState[newState.state.toUpperCase() as keyof typeof MatlabMVMConnectionState];
@@ -139,6 +153,9 @@ export class MVM extends EventedService {
 
         for (const requestIdToCancel in requestMap) {
             requestMap[requestIdToCancel].promise.reject();
+            if (this.hasSessionTracing && requestMap[requestIdToCancel].kind === 'eval') {
+                this.traceSession('extension.eval.settle', { ipcId: requestIdToCancel, settled: 'rejected', reason: 'disconnect' })
+            }
         }
 
         this._pendingUserEvals = 0;
@@ -150,12 +167,14 @@ export class MVM extends EventedService {
      * @param isUserEval Only user evals contribute to the current busy state
      * @returns a promise that is resolved when the eval completes
      */
-    eval (command: string, isUserEval: boolean = true, capabilitiesToRemove?: Capability[]): ResolvablePromise<void> {
+    eval (command: string, isUserEval: boolean = true, capabilitiesToRemove?: Capability[],
+        origin: 'section' | 'terminal' | 'other' = 'other'): ResolvablePromise<void> {
         const requestId = this._getNewRequestId();
         const promise = createResolvablePromise();
         this._requestMap[requestId] = {
             promise,
-            isUserEval
+            isUserEval,
+            kind: 'eval'
         };
 
         if (isUserEval) {
@@ -163,6 +182,7 @@ export class MVM extends EventedService {
         }
 
         this._currentReadyPromise.then(() => {
+            if (this.hasSessionTracing) this.traceSession('extension.eval.send', { ipcId: requestId, origin })
             this._notifier.sendNotification(Notification.MVMEvalRequest, {
                 requestId,
                 command,
@@ -192,6 +212,12 @@ export class MVM extends EventedService {
         };
 
         this._currentReadyPromise.then(() => {
+            if (this._sessionTrace != null) {
+                const operation = functionName === 'evalin' && typeof args[1] === 'string' && /\bdbstatus\(/u.test(args[1])
+                    ? 'dbstatus'
+                    : ['evalin', 'addpath', 'which', 'dbstop', 'dbclear', 'rmpath'].includes(functionName) ? functionName : 'other'
+                this.traceSession('extension.feval.send', { ipcId: requestId, operation })
+            }
             this._notifier.sendNotification(Notification.MVMFevalRequest, {
                 requestId,
                 functionName,
@@ -216,6 +242,9 @@ export class MVM extends EventedService {
 
     private _handleEvalResponse (message: EvalResponse): void {
         const obj = this._requestMap[message.requestId];
+        const ipcId = this.hasSessionTracing && typeof message.requestId === 'string' && /^[a-z0-9]{1,9}$/u.test(message.requestId)
+            ? message.requestId : undefined
+        if (this.hasSessionTracing) this.traceSession('extension.eval.match', { ipcId, matched: obj !== undefined })
         if (obj === undefined) {
             return;
         }
@@ -227,13 +256,19 @@ export class MVM extends EventedService {
         delete this._requestMap[message.requestId];
         if (message.error !== undefined) {
             promise.reject(new Error(message.error));
+            if (this.hasSessionTracing) this.traceSession('extension.eval.settle', { ipcId, settled: 'rejected', reason: 'reply' })
         } else {
             promise.resolve();
+            if (this.hasSessionTracing) this.traceSession('extension.eval.settle', { ipcId, settled: 'resolved', reason: 'reply' })
         }
     }
 
     private _handleFevalResponse (message: FEvalResponse): void {
         const obj = this._requestMap[message.requestId];
+        if (this.hasSessionTracing) {
+            const ipcId = typeof message.requestId === 'string' && /^[a-z0-9]{1,9}$/u.test(message.requestId) ? message.requestId : undefined
+            this.traceSession('extension.feval.match', { ipcId, matched: obj !== undefined })
+        }
         if (obj === undefined) {
             return;
         }
@@ -242,6 +277,7 @@ export class MVM extends EventedService {
             this._pendingUserEvals--;
         }
 
+        delete this._requestMap[message.requestId];
         promise.resolve(message.result);
     }
 
@@ -301,7 +337,12 @@ export class MVM extends EventedService {
             return;
         }
         const promise = obj.promise;
-        promise.resolve();
+        delete this._requestMap[message.requestId];
+        if (message.error === undefined) {
+            promise.resolve();
+        } else {
+            promise.reject(new Error('MATLAB did not complete the breakpoint request.'));
+        }
     }
 
     unpause (): void {

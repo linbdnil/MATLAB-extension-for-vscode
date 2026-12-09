@@ -721,6 +721,28 @@
 						],
 						"description": "Resolve same-name workspace variables before loading. Opening uses only the variables actually loaded."
 					},
+					"matlabConciseOpen.sessionDiagnostics.enabled": {
+						"type": "boolean",
+						"default": false,
+						"description": "Trace MATLAB prompt events and FEVAL request IDs in MATLAB Language Server output. Reload the window after changing this setting."
+					},
+					"matlabConciseOpen.sessionDiagnostics.managedDesktop": {
+						"type": "boolean",
+						"default": false,
+						"description": "Launch an LS-managed MATLAB with Desktop visible during diagnostics. Reload the window before launching the new session."
+					},
+					"matlabConciseOpen.sessionDiagnostics.transport": {
+						"type": "string",
+						"enum": ["default", "auto", "long-polling"],
+						"default": "default",
+						"description": "Choose the transport policy for diagnostic local sessions. Reload the window after changing this setting."
+					},
+					"matlabConciseOpen.sessionDiagnostics.handshake": {
+						"type": "string",
+						"enum": ["default", "explicit", "lazy"],
+						"default": "default",
+						"description": "Choose whether local connections await the Faye handshake before LS attach. Reload the window after changing this setting."
+					},
 					"matlabConciseOpen.sections.debugging": {
 						"type": "boolean",
 						"default": true,

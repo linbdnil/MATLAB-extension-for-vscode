@@ -131,11 +131,9 @@ class RunSectionsController {
           range.start.line + 1, range.end.line + 1
         ]));
       }
-      if (selected && this.debugRunner) {
-        await this.debugRunner.run(document, args, mvm, { start, end }, snapshot);
-      } else if (debugEnabled) {
-        const mode = this.vscode.workspace.getConfiguration('matlabConciseOpen').get('sections.executionMode', 'blankCopy');
-        await this.debugRunner.run(document, args, mvm, mode === 'blankCopy' ? { start, end } : undefined, snapshot);
+      if ((selected && this.debugRunner) || debugEnabled) {
+        const useBlankCopy = selected || this.vscode.workspace.getConfiguration('matlabConciseOpen').get('sections.executionMode', 'blankCopy') === 'blankCopy';
+        await this.debugRunner.run(document, args, mvm, useBlankCopy ? { start, end } : undefined, snapshot);
       } else {
         await this.adapter.callMatlab(() =>
           mvm.feval('matlab.internal.editor.evaluateCode', 0, args, true, ['Debugging']));

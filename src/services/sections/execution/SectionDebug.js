@@ -5,6 +5,8 @@ const path = require('node:path');
 const { BlankSection } = require('./BlankSection');
 const { matlabStringLiteral } = require('../../matlab/MatlabSession');
 const { ensureMatlabDebugSession } = require('../../../debug/MatlabDebugSession');
+
+const SECTION_HELPER_TIMEOUT_MS = 10000;
 const sameFile = (a, b) => typeof a === 'string' && typeof b === 'string' &&
   (process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
 
@@ -53,23 +55,33 @@ class SectionDebugRunner {
     const subscriptions = [];
     let session;
     let queue = Promise.resolve();
-    const trace = message => this.adapter.client?.outputChannel?.appendLine(`[Run Section] ${message}`);
-    const step = async (label, action) => {
-      trace(`${label} started`);
+    const trace = mvm.hasSessionTracing ? this.adapter.client?.outputChannel : undefined;
+    const step = async (label, action, isHelper = false) => {
+      trace?.appendLine(`[Run Section] ${label} started`);
+      let timer;
       try {
-        const result = await action();
-        trace(`${label} completed`);
+        const request = action();
+        const result = isHelper ? await Promise.race([
+          request,
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`${label}: MATLAB did not respond within ${SECTION_HELPER_TIMEOUT_MS / 1000} seconds.`)),
+              SECTION_HELPER_TIMEOUT_MS);
+          })
+        ]) : await request;
+        trace?.appendLine(`[Run Section] ${label} completed`);
         return result;
       } catch (error) {
-        trace(`${label} failed`);
+        trace?.appendLine(`[Run Section] ${label} failed`);
         throw error;
+      } finally {
+        clearTimeout(timer);
       }
     };
     const call = (name, count, args, user = false) => step(name, () =>
-      this.adapter.callMatlab(() => mvm.feval(name, count, args, user)));
+      this.adapter.callMatlab(() => mvm.feval(name, count, args, user)), !user);
     const blank = blankRange && new BlankSection();
     const query = async (code, label = blank ? 'Parse local functions' : 'Resolve MATLAB helper script') => (await step(label, () =>
-      this.adapter.callMatlab(() => mvm.feval('evalin', 1, ['base', code], false))))?.result?.[0];
+      this.adapter.callMatlab(() => mvm.feval('evalin', 1, ['base', code], false)), true))?.result?.[0];
     let currentDocument = document;
     const checkSource = () => {
       state.sourceChanged = !currentDocument || currentDocument.isClosed || currentDocument.getText() !== snapshot;
@@ -153,16 +165,15 @@ class SectionDebugRunner {
         }
       }));
       currentDocument = this.vscode.workspace.textDocuments?.find(doc => sameFile(doc.fileName, state.original)) ?? document;
-      subscriptions.push(this.vscode.debug.onDidTerminateDebugSession(ended => {
-        if (ended.id === session?.id && !state.closed) this.stop();
-      }));
+      // The debug adapter handles Stop. A terminated debug session may also mean
+      // a normal debugger exit while MATLAB is still completing the section.
       queue = queue.then(sync);
       await queue;
       if (state.stopped || this.disposed) throw new Error('Execution was stopped before the section could run.');
       if (mvm.isDebugging() || mvm.isBusy?.()) throw new Error('MATLAB started another operation. Retry when it is idle.');
       state.executing = true;
       if (blank) await step('Execute temporary section script', () =>
-        this.adapter.callMatlab(() => mvm.eval(blank.name, true)));
+        this.adapter.callMatlab(() => mvm.eval(blank.name, true, undefined, 'section')));
       else await call('matlab.internal.editor.evaluateCode', 0, args, true);
       if (state.stopped) throw new Error('MATLAB section execution was stopped.');
     } finally {

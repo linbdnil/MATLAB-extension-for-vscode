@@ -84,6 +84,24 @@ function captureWrites (cw: CommandWindow): string[] {
     return writes;
 }
 
+suite('CommandWindow prompt notifications', () => {
+    test('applies actual ready notifications and logs them only when tracing is enabled', () => {
+        const cw = createTestCommandWindow();
+        const mvm = cw['_mvm'];
+        const trace: Array<[string, Record<string, unknown>]> = [];
+        mvm.traceSession = (stage, fields) => trace.push([stage, fields]);
+        cw['_handlePromptChange'](PromptState.BUSY, false);
+        assert.strictEqual(trace.length, 0);
+        Object.defineProperty(mvm, 'hasSessionTracing', { value: true });
+        const writes = captureWrites(cw);
+        cw['_handlePromptChange'](PromptState.READY, true, 21);
+        assert.ok(writes.includes('>> '));
+        assert.deepStrictEqual(trace[0], ['terminal.prompt.apply', {
+            wireSeq: 21, source: 'matlab', idle: true, state: PromptState.READY, previous: PromptState.BUSY
+        }]);
+    });
+});
+
 const ESC = '\x1b';
 const KEYS = {
     CTRL_LEFT: ESC + '[1;5D',

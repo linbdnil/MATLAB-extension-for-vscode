@@ -962,7 +962,7 @@ export default class CommandWindow {
 
     private async _evaluateCommand (command: string): Promise<void> {
         this._sendTerminalDimensionsIfNeeded();
-        return await (this._mvm.eval(command) as Promise<void>);
+        return await (this._mvm.eval(command, true, undefined, 'terminal') as Promise<void>);
     }
 
     /**
@@ -1163,7 +1163,12 @@ export default class CommandWindow {
         return true;
     }
 
-    private _handlePromptChange (state: PromptState, isIdle: boolean): void {
+    private _handlePromptChange (state: PromptState, isIdle: boolean, wireSeq?: number): void {
+        if (this._mvm.hasSessionTracing) {
+            this._mvm.traceSession('terminal.prompt.apply', { wireSeq, source: 'matlab', idle: isIdle === true,
+                state: Object.values(PromptState).includes(state) ? state : 'unknown',
+                previous: Object.values(PromptState).includes(this._currentState) ? this._currentState : 'unknown' });
+        }
         this._currentState = state;
         if (state === PromptState.READY) {
             this._changePrompt(PROMPTS.IDLE_PROMPT);

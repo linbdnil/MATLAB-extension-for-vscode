@@ -41,7 +41,9 @@ function createHarness (sectionResult, release = 'R2026b') {
   };
   const controller = new RunSectionsController(vscode, {
     getSectionForEditor: () => sectionResult
-  }, adapter, undefined, { async openTerminalOrBringToFront () {} });
+  }, adapter, undefined, {
+    async openTerminalOrBringToFront () {}
+  });
   return { adapter, calls, controller, editor, selection, text };
 }
 

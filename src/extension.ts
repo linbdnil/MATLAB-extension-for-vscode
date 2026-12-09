@@ -60,7 +60,8 @@ export async function deactivate (): Promise<void> {
 class MatlabExtension extends BaseService {
     readonly symbolApi: ReturnType<typeof registerConciseFeatures>['symbolApi']
     private readonly client: MatlabLanguageClient
-    private readonly serverArgs = getServerArgs()
+    private readonly diagnosticArgs = getSessionDiagnosticArgs()
+    private readonly serverArgs = getServerArgs(this.diagnosticArgs)
     private registeredSession?: RegisteredSession
     private choosingSession = false
 
@@ -94,7 +95,8 @@ class MatlabExtension extends BaseService {
 
         // Initialize MVM, Terminal, and Debugger
         const multiclientNotifier = new MultiClientNotifier(this.client)
-        this.mvm = new MVM(multiclientNotifier)
+        const traceSession = this.diagnosticArgs.length !== 0
+        this.mvm = new MVM(multiclientNotifier, traceSession ? message => this.client.outputChannel.appendLine(message) : undefined)
         this.terminalService = new TerminalService(multiclientNotifier, this.mvm, context)
         this.executionCommandProvider = new ExecutionCommandProvider(this.mvm, this.terminalService, this.telemetryLogger)
         this.matlabDebugger = new MatlabDebugger(this.mvm, multiclientNotifier, this.telemetryLogger, this.terminalService)
@@ -261,7 +263,6 @@ class MatlabExtension extends BaseService {
         const serverModule: string = context.asAbsolutePath(path.join('server', 'out', 'index.js'))
 
         const args = this.serverArgs
-
         const serverOptions: ServerOptions = {
             run: {
                 module: serverModule,
@@ -387,7 +388,7 @@ class MatlabExtension extends BaseService {
             }
             if (selected?.id !== this.registeredSession?.id || !this.client.isRunning()) {
                 this.registeredSession = selected
-                const args = getServerArgs()
+                const args = getServerArgs(this.diagnosticArgs)
                 if (selected) {
                     args.push(`--matlabUrl=${selected.endpoint}`,
                         `--matlabCertificatePath=${selected.certificatePath}`,
@@ -600,7 +601,7 @@ class MatlabExtension extends BaseService {
  * @param context The extension context
  * @returns An array of arguments
  */
-function getServerArgs (): string[] {
+function getServerArgs (diagnosticArgs: readonly string[]): string[] {
     const configuration = vscode.workspace.getConfiguration('MATLAB')
     const args = [
         `--matlabInstallPath=${configuration.get<string>('installPath') ?? ''}`,
@@ -612,7 +613,19 @@ function getServerArgs (): string[] {
         args.push('--indexWorkspace')
     }
 
-    return args
+    return args.concat(diagnosticArgs)
+}
+
+function getSessionDiagnosticArgs (): string[] {
+    const diagnostics = vscode.workspace.getConfiguration('matlabConciseOpen.sessionDiagnostics')
+    if (!diagnostics.get<boolean>('enabled', false)) return []
+
+    return [
+        '--sessionDiagnostics',
+        ...(diagnostics.get<boolean>('managedDesktop', false) ? ['--sessionDiagnosticManagedDesktop'] : []),
+        `--sessionDiagnosticTransport=${diagnostics.get<string>('transport', 'default')}`,
+        `--sessionDiagnosticHandshake=${diagnostics.get<string>('handshake', 'default')}`
+    ]
 }
 
 /**
