@@ -25,17 +25,18 @@ The two forks extend the MATLAB editor workflow with reusable MATLAB sessions an
 | ZED-4A | Add opt-in LSP Run Selection using a validated editor snapshot. |
 | ZED-4B | Add opt-in LSP Run Section using MATLAB's native section evaluation for sectioned files. |
 | ZED-4C | Add opt-in LSP Run File with saved-file and MATLAB target validation before submission. |
+| ZED-4D | Zed runtime validation passed for execution feedback, explicit interrupt, and opt-in MATLAB session output. |
 | Developer Workflow Automation | Script dependency setup, component builds, targeted test entry points, verified VSIX packaging, and local installation for either editor. |
 
 See the [Session Launcher](session-launcher.md), [session transport](session-transport.md), [portable LS launcher](portable-language-server.md), and [developer workflow](development.md) guides.
 
-## Current · ZED-4D — Execution Feedback & Interrupt
+## Completed · ZED-4D — Execution Feedback, Interrupt & Session Output
 
-Provide editor-visible execution feedback and a way to interrupt a running MATLAB command through the existing connection. Define how the client reports submission, completion, interruption, and loss of confirmation. Account for the distinction between cancelling an LSP request and interrupting MATLAB after submission, and verify behavior during disconnects and concurrent MATLAB activity.
+Zed runtime validation passed for all three parts of ZED-4D using the existing MATLAB connection.
 
 - **ZED-4D1 — Execution Status & Error Feedback. Zed runtime validation passed.** Verified progress and cleanup for all three Run actions, input-wait status, structured errors, and one actionable notification when Run File refuses an unsaved buffer. A cached action ran three times from the same selection with independent progress. The menu remained accessible during execution, and another submission was refused. Native Run Section returned an empty `feval` result for tested R2026b runtime errors. A settled response does not establish successful execution.
 - **ZED-4D2 — Explicit Interrupt. Zed runtime validation passed.** Interrupt Session is tied to a single submitted Run and its connection generation. A detail-free error reply for that same Run is merged into the interrupt acknowledgment, and structured errors remain visible. The acknowledgment confirms that the LS requested a session interrupt without confirming that MATLAB stopped. Zed can reuse a cached Code Action menu, so click back into the editor or change the selection to refresh the actions during a Run. This discovery limitation is accepted for the first version.
-- **ZED-4D3 — General MATLAB Output. Planned.** Evaluate opt-in session logs and document their attribution limits.
+- **ZED-4D3 — General MATLAB Output. Zed runtime validation passed.** Opt-in `enableSessionOutputLogging` forwards connection-visible text to Server Logs through `window/logMessage` with stdout and stderr labels. Output is session-scoped and has no Run attribution. Batches are rate-limited to one send per 250 ms and capped at 4,096 UTF-16 code units and 16 stream blocks. The LS reports omitted or discarded output. See the [standalone LS acceptance steps](portable-language-server.md#validate-session-output-in-zed).
 
 ## Next
 
@@ -47,4 +48,4 @@ Provide editor-visible execution feedback and a way to interrupt a running MATLA
 
 - The documented persistent-session launcher and portable Zed setup are Windows-based. Broader platform and MATLAB-version coverage awaits release validation.
 - Zed execution Code Actions are opt-in and require a connected, ready MATLAB session. Run File requires the editor buffer to match the saved file. A hard stop of the Windows launcher can leave the LS running while another process holds stdin open.
-- Zed runtime validation, interrupt controls, and debugger integration remain in their respective milestones. Cross-editor execution-service consolidation is deferred until there is a concrete need.
+- Zed debugger integration remains in ZED-5. Cross-editor execution-service consolidation is deferred until there is a concrete need.

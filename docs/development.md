@@ -1,6 +1,8 @@
 # Developer workflow
 
-The Extension checkout contains the VS Code/Cursor client and the `server` and `syntaxes` Git submodules. The `server` Git link pins the LS source for that Extension revision. The standalone LS checkout can build and test the LS independently. Its build output is separate from the Extension's `server/out`.
+Develop LS features in the standalone checkout at `D:/Dev/MATLAB-language-server`. Run targeted LS tests and builds there, and use its `out/index.js` for Zed runtime validation. The Extension checkout contains the VS Code/Cursor client and the `server` and `syntaxes` submodules. Its `server` Git link pins a validated LS checkpoint for integration and release builds.
+
+Synchronize through Git. Commit LS changes in the standalone repository and update the Extension's submodule reference after validation. Before providing runtime acceptance steps, verify the source checkout and revision (including any uncommitted changes), the absolute path of the built artifact, and the path the editor actually loads. For Zed, check the effective launcher arguments in **Server Info**, including `--ls`, and restart the language server after rebuilding.
 
 ## Setup
 
@@ -18,10 +20,10 @@ The locked install covers the Extension, the pinned LS, and the LS licensing GUI
 | Run from | Command | What it does |
 | --- | --- | --- |
 | Extension | `npm run compile:extension` | Compile Extension TypeScript, copy webview resources, build webviews, and create the Launcher manifest from the initialized submodules. |
-| LS root or Extension's `server` | `npm run compile` | Build the LS bundle and licensing GUI into that checkout's `out/`. |
+| Standalone LS | `npm run compile` | Build the LS bundle and licensing GUI into the standalone checkout's `out/`. |
 | Extension | `npm run compile` | Build the Extension and its pinned LS once. |
 | Either root | `npm run lint` | Lint the full `src` tree. For targeted lint use `node node_modules/eslint/bin/eslint.js src/path/to/file.ts`. |
-| LS root or Extension's `server` | `npm test` | Run the full LS Mocha suite from TypeScript. Use `npm test -- --grep "pattern"` for a targeted group. Use `npm run test-compile -- --noEmit` for the separate type check. |
+| Standalone LS | `npm test` | Run the full LS Mocha suite from TypeScript. Use `npm test -- --grep "pattern"` for a targeted group. Use `npm run test-compile -- --noEmit` for the separate type check. |
 | Extension | `npm run test-unit:fast` | Run the compiled Extension unit suite. Run `compile:extension` first. |
 | Extension | `npm run test-concise:fast` | Run all compiled Concise tests. Run `compile:extension` first. For a single compiled test, use `node --test out/test/concise/<name>.test.js`. |
 | Extension | `npm test` | Build, copy test fixtures/config, and run the unit, Concise, smoke, Workspace Browser, Variable Viewer and UI suites. Run lint separately. |
