@@ -33,6 +33,10 @@ See the [Session Launcher](session-launcher.md), [session transport](session-tra
 
 Provide editor-visible execution feedback and a way to interrupt a running MATLAB command through the existing connection. Define how the client reports submission, completion, interruption, and loss of confirmation. Account for the distinction between cancelling an LSP request and interrupting MATLAB after submission, and verify behavior during disconnects and concurrent MATLAB activity.
 
+- **ZED-4D1 — Execution Status & Error Feedback. Zed runtime validation passed.** Verified progress and cleanup for all three Run actions, input-wait status, structured errors, and one actionable notification when Run File refuses an unsaved buffer. A cached action ran three times from the same selection with independent progress. The menu remained accessible during execution, and another submission was refused. Native Run Section returned an empty `feval` result for tested R2026b runtime errors. A settled response does not establish successful execution.
+- **ZED-4D2 — Explicit Interrupt. Planned.** Provide a separate action with session-level semantics and validate its interaction with shared sessions.
+- **ZED-4D3 — General MATLAB Output. Planned.** Evaluate opt-in session logs and document their attribution limits.
+
 ## Next
 
 1. **ZED-5 — Debugger Integration.** Connect Zed's debugger workflow through DAP, reusing the existing MATLAB debugger and session lifecycle. Verify breakpoint handling, stepping, and disconnect behavior.
@@ -43,4 +47,4 @@ Provide editor-visible execution feedback and a way to interrupt a running MATLA
 
 - The documented persistent-session launcher and portable Zed setup are Windows-based. Broader platform and MATLAB-version coverage awaits release validation.
 - Zed execution Code Actions are opt-in and require a connected, ready MATLAB session. Run File requires the editor buffer to match the saved file. A hard stop of the Windows launcher can leave the LS running while another process holds stdin open.
-- Zed execution feedback, interrupt controls, and debugger integration remain in their respective milestones. Cross-editor execution-service consolidation is deferred until there is a concrete need.
+- Zed runtime validation, interrupt controls, and debugger integration remain in their respective milestones. Cross-editor execution-service consolidation is deferred until there is a concrete need.

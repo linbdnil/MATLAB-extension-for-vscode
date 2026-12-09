@@ -23,6 +23,9 @@ Example Zed configuration for the MATLAB extension:
   },
   "lsp": {
     "matlab-language-server": {
+      "settings": {
+        "enableExecutionCodeActions": true
+      },
       "binary": {
         "path": "D:/DevTools/NodeJS/node.exe",
         "arguments": [
@@ -34,5 +37,11 @@ Example Zed configuration for the MATLAB extension:
   }
 }
 ```
+
+Place `enableExecutionCodeActions` directly under the language server's `settings` in Zed. This setting enables MATLAB Run Code Actions and their execution feedback.
+
+You can invoke a cached Run Code Action again after the previous execution settles and MATLAB reports an idle prompt. Each invocation gets its own execution progress, and Run File revalidates the saved file and MATLAB path each time. Request a fresh action after changing or reopening the document, or after reconnecting MATLAB.
+
+If a Chinese input method intercepts `Ctrl+.`, invoke Code Actions from the command palette or switch input methods.
 
 The wrapper inherits the three standard streams, leaves LSP messages untouched, and propagates the LS exit code. Errors from the wrapper are sent to stderr. The LS receives the credential file path and handles authentication. Normal clients should send LSP shutdown and exit before closing their process handles. A hard Windows termination of the wrapper does not guarantee immediate child exit if another process still holds stdin open. Close the client's streams or use its process supervision rather than killing MATLAB by name.
