@@ -57,7 +57,7 @@ Zed runtime validation passed for all three parts of ZED-4D using the existing M
 
 **ZED-5D3 · cross-editor regression passed.** The maintainer used the same candidate LS for Zed, VS Code and Cursor. Zed passed the lifecycle and multi-instance checks. VS Code and Cursor passed the Inline Debugger checks including Continue. LSP, MATLAB session connection and code execution passed in all three editors. Zed Continue remains Upstream Blocked. [Acceptance record](../experiments/zed-5a/STATUS.md#zed-5d3--cross-editor-regression)
 
-**ZED-5D4-A · independent source review pending.** The tested candidate is frozen. After review, integrate in order from the standalone LS to the Extension's `server` gitlink, then to the Extension. Release packaging and publication remain separate. [Review handoff](../experiments/zed-5a/REVIEW.md)
+**ZED-5D4 · Implementation Complete / Cross-editor Regression Passed / Upstream Limitation Remains.** Independent source review cleared the candidate. The integrated builds use the accepted LS pinned by the Extension's `server` gitlink. The Windows Launcher payload remains at revision 2. The integrated VSIX and Zed debugger artifacts are ready for maintainer acceptance. Zed Continue remains Upstream Blocked. [Build and acceptance record](../experiments/zed-5a/STATUS.md#zed-5d4--final-integration) · [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)
 
 ## Known limits and deferred work
 

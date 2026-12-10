@@ -28,3 +28,5 @@ Add `-Headless` to the target for a separate headless shortcut. The extension do
 Updates verify the staged files before publishing a version and atomically replacing the pointer. An older build cannot downgrade the current deployment. Repair can publish a fresh copy of the same version while keeping the old directory. Existing MATLAB processes retain their original initialization files. Old payloads are kept on disk.
 
 Revision 2 adds the stable `MATLABSessionLauncher.cjs` entry and versioned DAP discovery helper. Use a revision 2 or newer installer to deploy or repair that payload. Removing the Zed debugger can leave the shared Launcher in place for other editors. [Zed installation and rollback](../zed/matlab-debugger/README.md#upgrade-uninstall-and-roll-back)
+
+On Windows, access to DAP endpoint records and their Attach tokens depends on the ACL inherited under the current user's `LOCALAPPDATA` directory. The Node file mode arguments do not enforce a Windows ACL. Keep the endpoint directory under the user's profile with its inherited permissions.

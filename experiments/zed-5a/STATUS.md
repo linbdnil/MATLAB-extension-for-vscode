@@ -67,7 +67,7 @@ For D1, run `node experiments/zed-5a/drop-dap-socket.cjs` from the Extension roo
 
 ## ZED-5D1 · Automatic endpoint discovery
 
-The Windows probe adds `--dap-discovery` to the existing stdio launcher. It reuses the verified MATLAB Session selection and generates a distinct DAP token for each LS. The LS binds an OS-assigned IPv4 loopback port after it receives a single local workspace in LSP initialize. It reports the workspace URI and port to the launcher via child IPC. The launcher publishes the token, endpoint, canonical workspace, LS PID, and process start time in a versioned record under `%LOCALAPPDATA%\MATLABSessionManager\dap-endpoints`. Records inherit the per-user directory permissions. Normal shutdown removes the instance record. Discovery ignores records whose LS process is gone or whose PID has been reused.
+The Windows probe adds `--dap-discovery` to the existing stdio launcher. It reuses the verified MATLAB Session selection and generates a distinct DAP token for each LS. The LS binds an OS-assigned IPv4 loopback port after it receives a single local workspace in LSP initialize. It reports the workspace URI and port to the launcher via child IPC. The launcher publishes the token, endpoint, canonical workspace, LS PID, and process start time in a versioned record under `%LOCALAPPDATA%\MATLABSessionManager\dap-endpoints`. Access depends on the Windows ACL inherited under the user's profile. Node file mode arguments do not enforce that ACL. Normal shutdown removes the instance record. Discovery ignores records whose LS process is gone or whose PID has been reused.
 
 Zed 1.32.0 passes the worktree to `get_dap_binary`. The extension uses its root path and a short-lived Node helper to read the user-local records outside the WASM work directory. The helper requires exactly one live workspace match and does not connect to MATLAB or start an LS. An Attach configuration with adapter `MATLAB` and no `tcp_connection` uses discovery. Pause takeover defaults to `true`; an explicit `resumePausedExecution:false` remains available. Existing explicit TCP configurations still work. The token stays out of project settings and LS traces. Zed's raw DAP RPC view can show Attach arguments and should be treated as sensitive.
 
@@ -99,3 +99,18 @@ Reuse the two-function `fixture.m` and one dedicated registered MATLAB test sess
 | VS Code and Cursor | Pass. Inline Debugger breakpoints, Continue to the next breakpoint, stepping, stack and variables, Stop and repeat execution passed in both editors. |
 
 The Zed acceptance installation initially lacked the external `chokidar` package. The runtime dependency closure was restored without changing the LS bundle, and a no-MATLAB smoke check verified LSP initialization, dynamic DAP binding and shutdown before the regression run. The existing isolated D1 procedure remains available. [Review handoff](REVIEW.md) · [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)
+
+## ZED-5D4 · Final integration
+
+**Implementation Complete / Cross-editor Regression Passed / Upstream Limitation Remains.** Independent source review cleared the candidate. The standalone `session-management` branch was fast-forwarded and pushed to `b6fd037b562b97495daf9226eb12d26643a5031a`. The local Extension `concise` branch fast-forwarded to reviewed commit `d0b25fb8b6726b74ae519e47a54c75918fd873d6`. Build commit `26be264fe1d89a2b55b1ad541ffbf779fcec66f5` pins the same LS commit in `server`. The review branches retain their accepted checkpoints.
+
+| Component | Version and artifact |
+| --- | --- |
+| VS Code/Cursor | MATLAB Concise 1.3.16. `dist/vsix/matlab-concise-1.3.16-26be264-lsb6fd037-20261210T125525859Z.vsix`. SHA-256 `9fcdfb949abd14abe5b944a5c6464cc41fbcf446487cef7892bb34e054bdf143`. |
+| Packaged LS | `b6fd037`. The VSIX bundle and extracted Zed runtime in `dist/zed-matlab-debugger/language-server-integrated-b6fd037` share SHA-256 `6158e2a70e5c7a643d6d545dbdd6697ff8424d5f386d5e4170ab278f918dfb06`. This is a new integrated build of the accepted sources. The source map matches all seven changed production files. |
+| Zed debugger | MATLAB Debugger 0.1.0. `dist/zed-matlab-debugger/extension`. Release WASM SHA-256 `e0cc5c4f3492934d6c910d4b81803cd4099c8717c7dd08cc9f102db6b41080ed`. |
+| Windows Launcher | `dist/zed-matlab-debugger/launcher`. All 46 payload entries match the VSIX. Revision 2 retained fingerprint `054baa0c70d6baf58ff6091a046da9c7aab8e40c1cec986ee9fd2db7197dd117`. A scratch installation passed. |
+
+The integrated build and package verification passed. The LS suites passed 60 tests. The Launcher, portable launcher, discovery and Mock suites passed 15 tests. The extracted runtime resolved `chokidar` locally and passed LSP startup and shutdown with TCP DAP disabled and with dynamic discovery, without starting MATLAB. The build reported dependency, licensing CSS and package-size warnings.
+
+Final installed-package acceptance remains with the maintainer. Use the same VSIX in VS Code and Cursor and the staged Zed extension, Launcher and complete LS runtime on Windows. Reuse the 5D3 fixture and run a short Attach, step, Stop and rerun check. Verify Inline Continue in both VS Code and Cursor. Zed Continue remains Upstream Blocked. [Installation guide](../../zed/matlab-debugger/README.md) · [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)
