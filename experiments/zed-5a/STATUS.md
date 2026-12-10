@@ -20,7 +20,7 @@ One Run stayed paused after Detach. An explicit `resumePausedExecution:true` att
 ## ZED-5C · Lifecycle and compatibility
 
 - Zed restarted the LS and reconnected to the same dedicated MATLAB process. When MATLAB was interrupted while paused, the final candidate let Zed acknowledge `terminated` with `disconnect`. Zed cleared the active line and marked the session ended.
-- The shared legacy Node IPC path was exercised against MATLAB R2026b with TCP DAP disabled. Tagged replies, debugger state, a verified breakpoint, thread 0, two stack frames, local variables, Continue, and natural termination were observed. Separate VS Code and Cursor GUI passes remain pending.
+- The shared legacy Node IPC path was exercised against MATLAB R2026b with TCP DAP disabled. Tagged replies, debugger state, a verified breakpoint, thread 0, two stack frames, local variables, Continue, and natural termination were observed. VS Code and Cursor later passed separate GUI regression checks in 5D3.
 - The six targeted standalone LS suites passed 56 tests, including stale requests, a hung stack read, unexpected client loss, and late Stop completion during a MATLAB disconnect. TypeScript, focused lint, and the standalone bundle build passed. The bundle reported seven dependency warnings.
 
 At the ZED-5C checkpoint, MATLAB reported breakpoint state separately from writing it. A concurrent MATLAB Desktop edit could race with a DAP breakpoint change, the relocation guard could refuse a placement, and a crash could leave an owned breakpoint behind if cleanup could not run. After explicit Detach, Zed could still show the previous pause until another session was selected. The **+** button in the debug panel starts a new Attach.
@@ -79,7 +79,7 @@ The repeat trial at 18:06 confirmed that a fresh Attach can still fail after rea
 
 **D3 paused restart recovery passed with real MATLAB and Zed 1.32.0.** The same discovery configuration attached to the replacement LS, restored the existing pause, stepped, terminated the paused execution, and ran the file again. During connection initialization, an idle MATLAB DEBUG prompt triggers a read-only `dbstack` query. A confirmed pause enters the regular Pause Sequence and Attach replay path. A newer native debug event or connection change invalidates the earlier query.
 
-The final 5D1 standalone LS checkpoint is `b6fd037b562b97495daf9226eb12d26643a5031a`. The 40 TCP DAP tests and three discovery tests are retained. The discovery tests cover live workspace matching, stale PID identity, rediscovery and ambiguity. Real Zed testing of multiple live candidates is deferred to 5D3. Continue remains Upstream Blocked.
+The final 5D1 standalone LS checkpoint is `b6fd037b562b97495daf9226eb12d26643a5031a`. The 40 TCP DAP tests and three discovery tests are retained. The discovery tests cover live workspace matching, stale PID identity, rediscovery and ambiguity. Real Zed testing of multiple live candidates later passed in 5D3. Continue remains Upstream Blocked.
 
 ## ZED-5D2 · Formal installation
 
@@ -87,15 +87,15 @@ The maintainer passed manual acceptance in the installed Windows environment usi
 
 ## ZED-5D3 · Cross-editor regression
 
-Pending manual acceptance. Use LS `b6fd037b562b97495daf9226eb12d26643a5031a`. The SHA-256 of the candidate `out/index.js` is `122FC43E268BFE8A0DE81E41681487ACE6F6F4C3DD5875ECB57927637B0001ED`. In Zed check the installed `--ls` path in **Server Info**. For VS Code and Cursor, point both isolated editor profiles at the same staged Extension directory using `--extensionDevelopmentPath`. The Inline Debugger resolves `server/out/index.js` under that directory. Check that bundle hash before opening the editors. The staging directory is a test build and the repository submodule pin remains the release integration reference.
+The maintainer reported all three real-editor regression runs passed on 2026-12-10, with Zed Continue still Upstream Blocked. All three used LS `b6fd037b562b97495daf9226eb12d26643a5031a`. The installed Zed entry and the shared VS Code/Cursor staged entry match the standalone bundle SHA-256 `122FC43E268BFE8A0DE81E41681487ACE6F6F4C3DD5875ECB57927637B0001ED`. VS Code and Cursor used the same staged Extension directory via `--extensionDevelopmentPath`. The production submodule still points at the pre-integration LS.
 
 Reuse the two-function `fixture.m` and one dedicated registered MATLAB test session sequentially across editors. Disconnect before moving to the next editor. Use a second dedicated test session only if needed to keep both LS instances live for the ambiguity check.
 
-| Editors | Manual checks |
+| Editors | Result |
 | --- | --- |
-| All three | Select the dedicated session through the normal connection path. Check completion or Go to Definition, run a selection, a section and the saved file, and confirm MATLAB output. |
-| Zed | Use the formal installed debugger and fresh **MATLAB Attach**. Set breakpoints, check the stack and variables, step, terminate, and run again. Detach while paused and reattach to take control. Repeat with an LS restart while MATLAB is paused. Continue remains Upstream Blocked. |
-| Zed multi-instance | With two live LS endpoints for distinct workspace roots, verify each Attach selects its own endpoint. Then use two isolated Zed profiles on the same test root and verify a fresh Attach reports multiple matching LS instances. Close the extra LS and retry successfully. |
-| VS Code and Cursor | Use the original Inline Debugger. In `fixture.m`, set breakpoints on the call to `worker` and its assignment to `result`. Continue from the first to the second, inspect frames and `localValue`, and stop while paused. Repeat with Step In, Step Over and Step Out, then confirm another run is possible. |
+| All three | Pass. LSP navigation or completion, registered MATLAB session connection, and selection, section and saved-file execution passed. |
+| Zed | Pass, excluding Continue. Formal Attach, breakpoints, stack and variables, stepping, Terminate and repeat execution passed. Paused Detach/Attach and restart recovery passed. |
+| Zed multi-instance | Pass. Workspace matching and ambiguity handling passed. Two Zed windows produced two live endpoints for the same workspace. The resolver rejected the ambiguous selection. |
+| VS Code and Cursor | Pass. Inline Debugger breakpoints, Continue to the next breakpoint, stepping, stack and variables, Stop and repeat execution passed in both editors. |
 
-Record the editor and MATLAB versions, the checked LS hash, and pass/fail/blocked per row. Retain the existing isolated D1 procedure for a forced socket-reset retest if needed. [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)
+The Zed acceptance installation initially lacked the external `chokidar` package. The runtime dependency closure was restored without changing the LS bundle, and a no-MATLAB smoke check verified LSP initialization, dynamic DAP binding and shutdown before the regression run. The existing isolated D1 procedure remains available. [Review handoff](REVIEW.md) · [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)

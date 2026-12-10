@@ -14,6 +14,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$payload\scripts\Instal
 
 Use a standalone LS installation containing its built `out` directory and runtime dependencies. The launcher's default entry is `%LOCALAPPDATA%\MATLABSessionManager\language-server\out\index.js`. For an LS installed elsewhere, add `--ls=<absolute installed entry path>` after the session selector. The launcher enables endpoint discovery and starts the workspace LS when Zed starts LSP. If you redeploy the Launcher from VS Code or Cursor, use a build with Launcher revision 2 or later. The revision 1 installer cannot validate the new files.
 
+Keep the LS bundle and its dependencies together when copying an installation. With `$entry` set to the installed `out\index.js`, verify the external `chokidar` dependency before starting Zed:
+
+```powershell
+node -e "console.log(require('node:module').createRequire(process.argv[1]).resolve('chokidar'))" "$entry"
+```
+
+Check that the resolved path belongs to that LS installation.
+
 In Zed, remove **MATLAB DAP Probe** from the profile if present. Both extensions register the same adapter ID. Use **zed: install dev extension** and select the staged `extension` directory. Keep the **MATLAB** language extension installed. Zed may rebuild the staged extension during dev installation.
 
 Configure the existing language server in the test workspace's `.zed/settings.json`. Use the installed Node and Launcher paths and the name of your registered test session. The session selector is also allowed in UUID form, `--sessionId=<uuid>`.
@@ -48,6 +56,12 @@ Add this to `.zed/debug.json`. Put it in the existing array if the workspace alr
 Open a MATLAB file to start LSP. Press **F4** and choose **MATLAB Attach**. A fresh Attach discovers the matching workspace LS and connects over IPv4 loopback. It takes control of an existing MATLAB pause by default. Set `"resumePausedExecution": false` for a read-only paused Attach. The debug locator API converts existing Zed tasks into debug scenarios, so the three-field config keeps Attach explicit without introducing a separate task. [Zed debugger extensions](https://zed.dev/docs/extensions/debugger-extensions#defining-debug-locators)
 
 Confirm single stepping from a breakpoint in a dedicated test session. To check rediscovery, leave MATLAB paused, restart the language server, and start a fresh **MATLAB Attach** from the picker. Confirm that the same pause appears and **Step Over** works. **Restart Debug Session** reuses the last resolved endpoint and can fail after an LS restart. Continue remains Upstream Blocked. [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)
+
+## Upgrade, uninstall and roll back
+
+- **Upgrade.** Detach, deploy the new Launcher payload with the same installer, and install the new staged debugger in the same Zed profile. If the LS changed, install the new bundle and its runtime dependencies together, update `--ls` if needed, restart LSP, and start a fresh Attach.
+- **Uninstall.** Detach and uninstall **MATLAB Debugger** from Zed's Extensions view in the relevant profile. Remove its **MATLAB Attach** entry from the workspace. Keep the MATLAB language extension and the shared Session Launcher if you still use MATLAB LSP or another editor.
+- **Roll back.** Reinstall the previous debugger from its staged directory or restore the previous LSP `binary` settings and remove the Attach entry. To roll back only the LS, point `--ls` at the previous complete installation. Restart LSP afterward. The shared Launcher installer selects revisions monotonically. Keep revision 2 installed when reverting the debugger or LS. If the Launcher payload itself must be reverted, deploy the vetted prior payload as a new, higher revision through the installer.
 
 ## Maintainer build
 

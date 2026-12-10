@@ -39,6 +39,7 @@ server/src/licensing/
 dist/**
 build/packageVsix.js
 build/installVsix.js
+build/stageZedDebugger.js
 AGENTS.md
 experiments/**
 zed/**
