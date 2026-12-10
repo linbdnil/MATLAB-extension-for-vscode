@@ -2,7 +2,8 @@ id = "matlab-dap-probe"
 name = "MATLAB DAP Probe"
 version = "0.1.0"
 schema_version = 1
-description = "ZED-5A probe for connecting to a local MATLAB DAP endpoint"
+description = "Probe for connecting to a local MATLAB DAP endpoint"
+capabilities = [{ kind = "process:exec", command = "node", args = ["-e", "*", "*"] }]
 
 [debug_adapters.MATLAB]
 schema_path = "schemas/matlab.json"

@@ -5,7 +5,11 @@
     "request": {
       "type": "string",
       "enum": ["attach"],
-      "description": "Connect the debugger to an already-running mock endpoint."
+      "description": "Connect to the current workspace's MATLAB language server. Set tcp_connection only for a manual or mock endpoint."
+    },
+    "resumePausedExecution": {
+      "type": "boolean",
+      "description": "Take control of an existing MATLAB pause. Defaults to true with automatic discovery."
     },
     "breakpointIds": {
       "type": "boolean",

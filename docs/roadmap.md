@@ -51,6 +51,8 @@ Zed runtime validation passed for all three parts of ZED-4D using the existing M
 
 **BP-4 manual acceptance.** A (normal lifecycle and repeated Run File), B (paused and busy Terminate and fresh Attach), C (paused Detach and reattach with control transfer), D1 (controlled DAP socket loss during an owned run), and D2 (explicit takeover without prior DAP ownership) passed with real MATLAB and Zed. Continue remains Upstream Blocked and full ZED-5 acceptance remains open. See the [test matrix and evidence](../experiments/zed-5a/STATUS.md#bp-4--continue-and-lifecycle).
 
+**ZED-5D1 discovery probe.** The opt-in Windows launcher publishes the current local workspace's standalone LS endpoint after it binds a dynamic loopback port. The Zed debugger resolves that workspace's endpoint without selecting a MATLAB session again. The resolver rejects ambiguous matches, and automatic Attach defaults to explicit pause takeover unless the configuration sets it to false. Fresh Zed Attach reached a replacement LS on a new port. Recovery after restarting the LS while MATLAB is paused remains open. [Probe notes](../experiments/zed-5a/STATUS.md#zed-5d1--automatic-endpoint-discovery)
+
 ## Known limits and deferred work
 
 - The documented persistent-session launcher and portable Zed setup are Windows-based. Broader platform and MATLAB-version coverage awaits release validation.
