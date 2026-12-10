@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "required": ["request"],
+  "properties": {
+    "request": {
+      "type": "string",
+      "enum": ["attach"],
+      "description": "Connect the debugger to an already-running mock endpoint."
+    },
+    "breakpointIds": {
+      "type": "boolean",
+      "default": true,
+      "description": "Include DAP breakpoint IDs in the mock response."
+    }
+  }
+}

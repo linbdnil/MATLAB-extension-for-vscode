@@ -1,0 +1,16 @@
+[
+  {
+    "label": "MATLAB mock · with breakpoint IDs",
+    "adapter": "MATLAB",
+    "request": "attach",
+    "tcp_connection": { "host": "127.0.0.1", "port": 47150 },
+    "breakpointIds": true
+  },
+  {
+    "label": "MATLAB mock · without breakpoint IDs",
+    "adapter": "MATLAB",
+    "request": "attach",
+    "tcp_connection": { "host": "127.0.0.1", "port": 47150 },
+    "breakpointIds": false
+  }
+]

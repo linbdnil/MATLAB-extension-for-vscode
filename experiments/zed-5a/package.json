@@ -1,0 +1,12 @@
+{
+  "name": "zed-matlab-dap-probe",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "node mock-dap.cjs",
+    "test": "node --test mock-dap.test.cjs"
+  },
+  "dependencies": {
+    "@vscode/debugadapter": "1.67.0"
+  }
+}
