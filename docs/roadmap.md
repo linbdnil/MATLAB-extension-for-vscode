@@ -5,7 +5,8 @@ The two forks extend the MATLAB editor workflow with reusable MATLAB sessions an
 ## Architecture principles
 
 - Keep editor UI separate from MATLAB communication and execution where their responsibilities differ.
-- Prefer native MATLAB capabilities and standard LSP and DAP interfaces.
+- Treat MATLAB Runtime as the authority for runtime state and MATLAB Desktop Editor as the complete native breakpoint view. Editors are peer front ends for common MATLAB workflows. Prefer native editor capabilities, standard LSP and DAP, and established MATLAB interfaces.
+- Keep native MATLAB state and semantics. Detaching an editor or shutting down the language server or debug adapter should leave persistent MATLAB state intact.
 - Keep the existing MVM, Faye/WebSocket transport, debugger, and session lifecycle stable.
 - Add a proxy, background service, or extra MATLAB connection only when there is a demonstrated need beyond adapting to a single editor.
 - Preserve existing VS Code and Cursor behavior. Reuse mature implementations and consolidate only when it solves a concrete problem.
@@ -44,8 +45,15 @@ Zed runtime validation passed for all three parts of ZED-4D using the existing M
 2. **Stable Release.** Update the README and publish the supported editor, platform, and MATLAB version matrix. Define release versioning, tags, changelogs, and artifact distribution. Run full Extension and LS regression, verify the same release VSIX in isolated VS Code and Cursor profiles, and check the documented Zed workflow with a dedicated MATLAB session. Record build provenance and any unverified combinations.
 3. **Execution Service Unification (long term).** Evaluate shared execution logic for the Extension and standard-protocol clients where it can reduce duplication. Preserve each client's execution semantics and the existing MATLAB transport, debugger, and lifecycle behavior.
 
+**ZED-5A–5C / BP-1–BP-4 checkpoint.** The Zed 1.32.0 probe verified standard loopback TCP DAP. The opt-in standalone LS endpoint shares the existing MATLAB session. TCP DAP merges editor breakpoints on Attach and applies changes to mapped native breakpoints while MATLAB is idle or paused. Repeated unchanged requests preserve MATLAB-side edits, and Detach and shutdown preserve native breakpoint state. Manual testing confirmed basic Zed-to-MATLAB breakpoint synchronization, including adding an executable breakpoint before an existing one. Full ZED-5 acceptance remains open.
+
+**BP-4 Continue — Upstream Blocked.** Zed 1.32.0 can lose the new pause in its UI when Continue quickly reaches the next breakpoint, even after the LS sends the Continue response before `stopped`. Mock C reproduced the issue twice without MATLAB, MVM, or LS. Mock A and B reached the second pause in the recorded runs. Keep the LS response ordering and the diagnostic probes. The 500 ms delay belongs only to Mock B. [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)
+
+**BP-4 manual acceptance.** A (normal lifecycle and repeated Run File), B (paused and busy Terminate and fresh Attach), C (paused Detach and reattach with control transfer), and D1 (controlled DAP socket loss during an owned run) passed. D2 (whether explicit Attach may take control of a pause that had no DAP owner) is a product decision. See the [test matrix and evidence](../experiments/zed-5a/STATUS.md#bp-4--continue-and-lifecycle).
+
 ## Known limits and deferred work
 
 - The documented persistent-session launcher and portable Zed setup are Windows-based. Broader platform and MATLAB-version coverage awaits release validation.
 - Zed execution Code Actions are opt-in and require a connected, ready MATLAB session. Run File requires the editor buffer to match the saved file. A hard stop of the Windows launcher can leave the LS running while another process holds stdin open.
 - Zed debugger integration remains in ZED-5. Cross-editor execution-service consolidation is deferred until there is a concrete need.
+- Zed can pause at a MATLAB breakpoint absent from its breakpoint list. Use MATLAB Desktop Editor to inspect the complete native list. Ignore Breakpoints affects the entries mapped by the current editor session. An interrupted synchronization can leave breakpoints present or absent in MATLAB, and editors can display different lists. If a relocated write leaves the native snapshot unchanged, the adapter may be unable to confirm its landing line. If Run to Position fails, use an explicit breakpoint. Full bidirectional synchronization remains a long-term goal.

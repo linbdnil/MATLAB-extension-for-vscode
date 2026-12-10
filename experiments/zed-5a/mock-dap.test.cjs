@@ -73,6 +73,28 @@ async function configure(client, breakpointIds) {
     return capabilities;
 }
 
+for (const continueProbe of ['immediate', 'delayed', 'coalesced']) {
+    test(`Continue probe sends the response before the second stop (${continueProbe})`, { timeout: 3000 }, async t => {
+        const { mock, records, port } = await listen(t, { threadId: 0, stop: 'terminate', continueProbe });
+        const client = await connect(t, port);
+        await configure(client, true);
+        assert.equal(mock.command('run'), true);
+        await client.event('stopped');
+        const first = await client.request('stackTrace', { threadId: 0 });
+        assert.equal(first.stackFrames[0].line, 3);
+
+        const started = performance.now();
+        assert.equal((await client.request('continue', { threadId: 0 })).allThreadsContinued, true);
+        const hit = await client.event('stopped', 2);
+        if (continueProbe === 'delayed') assert.ok(performance.now() - started >= 490);
+        const response = records.find(({ message }) => message?.type === 'response' && message.command === 'continue');
+        assert.ok(response.message.seq < hit.seq);
+        assert.equal(hit.body.threadId, 0);
+        const second = await client.request('stackTrace', { threadId: 0 });
+        assert.equal(second.stackFrames[0].line, 9);
+    });
+}
+
 test('TCP session inspects two executions and separates natural end from Stop', { timeout: 7000 }, async t => {
     const { mock, records, port } = await listen(t, { threadId: 0, stop: 'terminate' });
     const client = await connect(t, port);

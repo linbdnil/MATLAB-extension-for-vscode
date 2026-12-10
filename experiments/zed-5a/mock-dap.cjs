@@ -12,18 +12,19 @@ const host = '127.0.0.1';
 const fixture = path.join(__dirname, 'workspace', 'fixture.m');
 
 class MockSession extends dap.DebugSession {
-    constructor(socket, { session, threadId, stop }, log) {
+    constructor(socket, { session, threadId, stop, sourceFile = fixture, continueProbe }, log) {
         super();
         this.setRunAsServer(true);
         this.socket = socket;
         this.threadId = threadId;
         this.stopMode = stop;
+        this.continueProbe = continueProbe;
         this.session = session;
         this.execution = 0;
         this.state = 'configuring';
         this.breakpointIds = true;
         this.log = log;
-        this.source = new dap.Source('fixture.m', fixture);
+        this.source = new dap.Source(path.basename(sourceFile), sourceFile);
         this.onDidSendMessage(message => this.record({ direction: 'mock → client', message }));
         this.on('error', event => this.record({ action: 'protocol error', detail: event.body }));
         this.start(socket, socket);
@@ -42,6 +43,7 @@ class MockSession extends dap.DebugSession {
         const canTerminate = this.stopMode === 'terminate';
         response.body = {
             supportsConfigurationDoneRequest: true,
+            supportsConditionalBreakpoints: true,
             supportsTerminateRequest: canTerminate,
             supportTerminateDebuggee: canTerminate
         };
@@ -62,7 +64,7 @@ class MockSession extends dap.DebugSession {
 
     setBreakPointsRequest(response, args) {
         const sourcePath = args.source.path;
-        const isFixture = sourcePath && path.relative(fixture, sourcePath) === '';
+        const isFixture = sourcePath && path.relative(this.source.path, sourcePath) === '';
         response.body = {
             breakpoints: (args.breakpoints ?? []).map(({ line }) => {
                 const verified = Boolean(isFixture && (line === 3 || line === 9));
@@ -84,12 +86,13 @@ class MockSession extends dap.DebugSession {
     }
 
     stackTraceRequest(response, args) {
-        const frames = this.state === 'stopped' && args.threadId === this.threadId
-            ? [
-                new dap.StackFrame(2, 'worker', this.source, 9, 1),
-                new dap.StackFrame(1, 'fixture', this.source, 3, 1)
-            ]
-            : [];
+        const frames = [];
+        if (this.state === 'stopped' && args.threadId === this.threadId) {
+            if (this.continueProbe === undefined || this.atNextBreakpoint) {
+                frames.push(new dap.StackFrame(2, 'worker', this.source, 9, 1));
+            }
+            frames.push(new dap.StackFrame(1, 'fixture', this.source, 3, 1));
+        }
         const start = args.startFrame ?? 0;
         response.body = {
             stackFrames: args.levels ? frames.slice(start, start + args.levels) : frames.slice(start),
@@ -119,9 +122,37 @@ class MockSession extends dap.DebugSession {
     }
 
     continueRequest(response) {
+        const probe = this.continueProbe !== undefined;
+        if (probe) this.resume();
+        if (this.continueProbe === 'coalesced') {
+            // Release the response and stopped frames together, without yielding to the client.
+            this.socket.cork();
+            try {
+                this.sendContinueResponse(response);
+            } finally {
+                this.socket.uncork();
+            }
+        } else {
+            this.sendContinueResponse(response);
+        }
+    }
+
+    sendContinueResponse(response) {
         response.body = { allThreadsContinued: true };
         this.sendResponse(response);
-        this.resume();
+        if (this.continueProbe === undefined) {
+            this.resume();
+        } else if (this.state === 'running' && !this.atNextBreakpoint && this.execution > 0) {
+            const execution = this.execution;
+            const hitNext = () => {
+                if (this.socket.destroyed || this.state !== 'running' || this.execution !== execution ||
+                    this.atNextBreakpoint) return;
+                this.atNextBreakpoint = true;
+                this.stopAtBreakpoint();
+            };
+            if (this.continueProbe === 'delayed') setTimeout(hitNext, 500).unref();
+            else hitNext();
+        }
     }
 
     terminateRequest(response) {
@@ -144,6 +175,11 @@ class MockSession extends dap.DebugSession {
     beginExecution() {
         if (this.state !== 'idle') return false;
         this.execution += 1;
+        this.atNextBreakpoint = false;
+        return this.stopAtBreakpoint();
+    }
+
+    stopAtBreakpoint() {
         this.state = 'stopped';
         const stopped = new dap.StoppedEvent('breakpoint', this.threadId);
         stopped.body.allThreadsStopped = true;
@@ -207,6 +243,7 @@ function createMockServer(options, log) {
 
     const actions = {
         run: session => session.beginExecution(),
+        hit: session => session.state === 'running' && session.stopAtBreakpoint(),
         resume: session => session.resume(),
         finish: session => session.finishExecution(false),
         exited: session => session.finishExecution(true),
@@ -216,6 +253,17 @@ function createMockServer(options, log) {
     return {
         server,
         command(name) {
+            const [command, reason, id, line, verified] = name.split(/\s+/);
+            if (command === 'mark') {
+                log({ session: active?.session, action: 'mark', label: name.slice(5) });
+                return true;
+            }
+            if (command === 'bp-event' && active && ['new', 'changed', 'removed'].includes(reason) &&
+                /^\d+$/.test(id) && /^\d+$/.test(line) && ['true', 'false'].includes(verified)) {
+                const breakpoint = { id: Number(id), line: Number(line), verified: verified === 'true', source: active.source };
+                active.sendEvent(new dap.BreakpointEvent(reason, breakpoint));
+                return true;
+            }
             if (!Object.hasOwn(actions, name)) return false;
             const accepted = Boolean(active && actions[name](active));
             log({ session: active?.session, execution: active?.execution, action: name, accepted });
@@ -232,12 +280,18 @@ async function main() {
     const { values } = parseArgs({
         options: {
             port: { type: 'string', default: '47150' },
+            fixture: { type: 'string', default: fixture },
             thread: { type: 'string', default: '0' },
+            'continue-probe': { type: 'string' },
             stop: { type: 'string', default: 'terminate' }
         }
     });
     const port = Number(values.port);
     const threadId = Number(values.thread);
+    const continueProbe = values['continue-probe'];
+    if (continueProbe !== undefined && !['immediate', 'delayed', 'coalesced'].includes(continueProbe)) {
+        throw new Error('Use --continue-probe=immediate, delayed, or coalesced.');
+    }
     if (!/^\d+$/.test(values.port) || !Number.isInteger(port) || port < 1 || port > 65535 ||
         !['0', '1'].includes(values.thread) || !['terminate', 'disconnect'].includes(values.stop)) {
         throw new Error('Use --port=1..65535, --thread=0|1, and --stop=terminate|disconnect.');
@@ -251,12 +305,12 @@ async function main() {
             console.log(`[session ${entry.session ?? '-'}] ${entry.action}${outcome}`);
         }
     };
-    const mock = createMockServer({ threadId, stop: values.stop }, log);
+    const mock = createMockServer({ threadId, stop: values.stop, sourceFile: path.resolve(values.fixture), continueProbe }, log);
     mock.server.listen(port, host);
     await once(mock.server, 'listening');
-    log({ action: 'listening', host, port, threadId, stopMode: values.stop });
+    log({ action: 'listening', host, port, threadId, stopMode: values.stop, continueProbe });
     console.log(`Mock PID ${process.pid} on ${host}:${port}\nTrace: ${trace}`);
-    console.log('Commands: run, resume, finish, exited, terminated. Ctrl+C stops the server.');
+    console.log('Commands: run, hit, resume, finish, exited, terminated, mark LABEL, bp-event REASON ID LINE true|false. Ctrl+C stops the server.');
     const input = readline.createInterface({ input: process.stdin });
     input.on('line', line => mock.command(line.trim()));
     input.once('close', () => mock.close());

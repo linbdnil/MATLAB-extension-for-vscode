@@ -1,3 +1,4 @@
 adapter/target/
+adapter/extension.wasm
 node_modules/
 dap-trace-*.jsonl
