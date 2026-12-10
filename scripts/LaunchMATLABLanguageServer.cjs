@@ -121,9 +121,13 @@ async function main(argv) {
   }
 }
 
-if (require.main === module) main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+function run(argv) {
+  return main(argv).then(code => { process.exitCode = code; }, error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
 
-module.exports = { options, select };
+if (require.main === module) run(process.argv.slice(2));
+
+module.exports = { options, run, select };

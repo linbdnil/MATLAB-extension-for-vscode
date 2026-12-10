@@ -40,3 +40,5 @@ dist/**
 build/packageVsix.js
 build/installVsix.js
 AGENTS.md
+experiments/**
+zed/**

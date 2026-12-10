@@ -11,6 +11,11 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 $versionPattern = '^r([1-9][0-9]{0,9})-[a-f0-9]{64}$'
 $directoryPattern = '^(r([1-9][0-9]{0,9})-[a-f0-9]{64})(-[a-f0-9]{32})?$'
 $entryScript = 'scripts/SessionLauncherEntry.ps1'
+$nodeEntryScript = 'scripts/SessionLauncherEntry.cjs'
+$nodeFiles = @(
+    $nodeEntryScript, 'scripts/LaunchMATLABLanguageServer.cjs',
+    'scripts/ResolveMATLABDapEndpoint.cjs', 'out/services/matlab/SessionDiscovery.js'
+)
 $requiredFiles = @(
     'scripts/LaunchMATLAB.ps1', 'scripts/RegisterMATLABSession.m',
     $entryScript, 'server/matlab/initmatlabls.m'
@@ -36,7 +41,7 @@ function Read-Manifest([string]$Path) {
     $fingerprint = [Text.StringBuilder]::new()
     foreach ($file in $manifest.files) {
         $relativePath = $file.path
-        if (($relativePath -cnotmatch '^server/matlab(/[A-Za-z0-9_+.-]+)+$' -and $relativePath -cnotin $requiredFiles) -or
+        if (($relativePath -cnotmatch '^server/matlab(/[A-Za-z0-9_+.-]+)+$' -and $relativePath -cnotin ($requiredFiles + $nodeFiles)) -or
             ($relativePath.Split('/') -contains '.' -or $relativePath.Split('/') -contains '..') -or
             $file.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $seen.ContainsKey($relativePath)) {
             throw 'Invalid MATLAB Launcher manifest file list.'
@@ -44,7 +49,9 @@ function Read-Manifest([string]$Path) {
         $seen[$relativePath] = $true
         [void]$fingerprint.Append($relativePath).Append([char]0).Append($file.sha256).Append([char]10)
     }
-    foreach ($required in $requiredFiles) {
+    $expectedFiles = $requiredFiles
+    if ($manifest.revision -ge 2) { $expectedFiles += $nodeFiles }
+    foreach ($required in $expectedFiles) {
         if (-not $seen.ContainsKey($required)) { throw 'Incomplete MATLAB Launcher release manifest.' }
     }
     $digest = Get-Digest $utf8.GetBytes($fingerprint.ToString())
@@ -57,7 +64,7 @@ function Read-Manifest([string]$Path) {
 function Confirm-Payload([string]$Root, $Manifest) {
     foreach ($file in $Manifest.files) {
         $bytes = [IO.File]::ReadAllBytes((Join-Path $Root $file.path))
-        if ($file.path -match '\.(m|ps1)$') {
+        if ($file.path -match '\.(m|ps1|c?js)$') {
             $bytes = $utf8.GetBytes($utf8.GetString($bytes).Replace("`r`n", "`n"))
         }
         if ((Get-Digest $bytes) -cne $file.sha256) {
@@ -186,6 +193,10 @@ try {
     $root = Join-Path $versions $selected.Directory
     $entry = Join-Path $launcherRoot 'LaunchMATLAB.ps1'
     Publish-File $entry ([IO.File]::ReadAllBytes((Join-Path $root $entryScript)))
+    if ($latestRevision -ge 2) {
+        $nodeEntry = Join-Path $launcherRoot 'MATLABSessionLauncher.cjs'
+        Publish-File $nodeEntry ([IO.File]::ReadAllBytes((Join-Path $root $nodeEntryScript)))
+    }
     $pointerJson = [ordered]@{ schemaVersion = 1; directory = $selected.Directory } | ConvertTo-Json -Compress
     Publish-File $pointerPath $utf8.GetBytes($pointerJson)
     @{ launcherPath = $entry; version = $selected.Version } | ConvertTo-Json -Compress

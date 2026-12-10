@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "required": ["request"],
+  "properties": {
+    "request": {
+      "type": "string",
+      "enum": ["attach"],
+      "description": "Attach to the MATLAB language server already running in this workspace."
+    },
+    "resumePausedExecution": {
+      "type": "boolean",
+      "default": true,
+      "description": "Take control of an existing MATLAB pause. Set false to inspect it without taking control."
+    }
+  }
+}

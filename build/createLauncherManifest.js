@@ -27,12 +27,18 @@ function createLauncherManifest(root) {
     'scripts/LaunchMATLAB.ps1',
     'scripts/RegisterMATLABSession.m',
     'scripts/SessionLauncherEntry.ps1',
+    ...(revision < 2 ? [] : [
+      'scripts/SessionLauncherEntry.cjs',
+      'scripts/LaunchMATLABLanguageServer.cjs',
+      'scripts/ResolveMATLABDapEndpoint.cjs',
+      'out/services/matlab/SessionDiscovery.js'
+    ]),
     ...payloadFiles(root, 'server/matlab')
   ].sort();
   const files = paths.map(relativePath => {
     const contents = fs.readFileSync(path.join(root, relativePath));
     // Git may check out the same text with CRLF on Windows and LF elsewhere.
-    const canonical = /\.(?:m|ps1)$/i.test(relativePath) ? contents.toString('utf8').replace(/\r\n/g, '\n') : contents;
+    const canonical = /\.(?:m|ps1|c?js)$/i.test(relativePath) ? contents.toString('utf8').replace(/\r\n/g, '\n') : contents;
     return { path: relativePath, sha256: digest(canonical) };
   });
   const fingerprint = digest(files.map(file => file.path + '\0' + file.sha256 + '\n').join(''));

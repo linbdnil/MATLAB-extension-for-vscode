@@ -1,0 +1,11 @@
+id = "matlab-debugger"
+name = "MATLAB Debugger"
+version = "0.1.0"
+schema_version = 1
+description = "Attach Zed to the MATLAB session already connected to the workspace language server (Windows)."
+repository = "https://github.com/linbdnil/MATLAB-extension-for-vscode"
+
+capabilities = [{ kind = "process:exec", command = "node", args = ["-e", '''if(!require('node:path').isAbsolute(process.env.LOCALAPPDATA||'')){console.error('MATLAB Debugger requires a local Windows user profile.');process.exit(1)}const run=(()=>{try{return require(require('node:path').join(process.env.LOCALAPPDATA,'MATLABSessionManager','launcher','MATLABSessionLauncher.cjs')).run}catch{console.error('Install the MATLAB Session Launcher with DAP support.');process.exit(1)}})();run(['--resolve-dap',process.argv[1]]);''', "--", "*"] }]
+
+[debug_adapters.MATLAB]
+schema_path = "schemas/matlab.json"

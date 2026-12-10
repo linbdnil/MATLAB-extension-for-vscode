@@ -29,6 +29,14 @@ async function release(root, name, revision, change = '') {
   for (const file of ['LaunchMATLAB.ps1', 'RegisterMATLABSession.m', 'SessionLauncherEntry.ps1']) {
     await fs.copyFile(path.join(repo, 'scripts', file), path.join(extension, 'scripts', file));
   }
+  if (revision >= 2) {
+    for (const file of ['SessionLauncherEntry.cjs', 'LaunchMATLABLanguageServer.cjs', 'ResolveMATLABDapEndpoint.cjs']) {
+      await fs.copyFile(path.join(repo, 'scripts', file), path.join(extension, 'scripts', file));
+    }
+    const discovery = 'services/matlab/SessionDiscovery.js';
+    await fs.mkdir(path.join(extension, 'out/services/matlab'), { recursive: true });
+    await fs.copyFile(path.join(repo, 'src', discovery), path.join(extension, 'out', discovery));
+  }
   await fs.writeFile(path.join(extension, 'server/matlab/initmatlabls.m'), '% Fixture ' + change);
   await fs.writeFile(path.join(extension, 'scripts/launcher-release.json'), JSON.stringify({ revision }));
   const manifest = createLauncherManifest(extension);
@@ -116,4 +124,36 @@ test('concurrent installers publish complete versions and repair keeps the origi
   assert.equal(await fs.readFile(broken, 'utf8'), '% Damaged');
   assert.equal(await fs.readFile(path.join(versions, repaired, 'server/matlab/initmatlabls.m'), 'utf8'), '% Fixture new payload');
   assert.equal((await fs.readdir(versions)).some(name => name.startsWith('.staging-')), false);
+});
+
+test('the fixed Zed discovery command uses the installed version and resolves the workspace', { skip: !windows }, async t => {
+  const { root } = await fixture(t);
+  const registry = path.join(root, 'MATLABSessionManager');
+  const launcher = path.join(registry, 'launcher');
+  const releaseFiles = await release(root, 'incoming', 2);
+  await deploy(launcher, releaseFiles.extension);
+  const entry = path.join(launcher, 'MATLABSessionLauncher.cjs');
+  const workspace = path.join(root, 'workspace with spaces');
+  const endpoints = path.join(registry, 'dap-endpoints');
+  await fs.mkdir(workspace);
+  await fs.mkdir(endpoints);
+
+  const source = await fs.readFile(path.join(repo, 'zed/matlab-debugger/src/lib.rs'), 'utf8');
+  const manifest = await fs.readFile(path.join(repo, 'zed/matlab-debugger/extension.toml'), 'utf8');
+  const bootstrap = source.match(/const DISCOVERY_BOOTSTRAP: &str = "([^"]+)";/)[1];
+  assert.ok(manifest.includes(`command = "node", args = ["-e", '''${bootstrap}''', "--", "*"]`));
+  const lookup = () => run(process.execPath, ['-e', bootstrap, '--', workspace], {
+    env: { ...env, LOCALAPPDATA: root }, cwd: root, windowsHide: true, timeout: 10000
+  });
+  await assert.rejects(lookup(), /No MATLAB DAP endpoint/);
+
+  const resolver = require(path.join(launcher, 'versions', await active(launcher), 'scripts/ResolveMATLABDapEndpoint.cjs'));
+  const token = 'a'.repeat(64);
+  const record = {
+    version: 1, workspace: await resolver.workspaceKey(workspace), pid: process.pid,
+    startedAt: (await resolver.processStarts([process.pid])).get(process.pid), port: 4242, token
+  };
+  await fs.writeFile(path.join(endpoints, '12345678-1234-1234-1234-123456789abc.json'), JSON.stringify(record));
+  assert.deepEqual(JSON.parse((await lookup()).stdout), { port: 4242, token });
+  await assert.rejects(run(process.execPath, [entry], { env: { ...env, LOCALAPPDATA: root } }), /Usage: node LaunchMATLABLanguageServer/);
 });

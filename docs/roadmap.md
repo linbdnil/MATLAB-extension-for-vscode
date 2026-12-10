@@ -53,6 +53,10 @@ Zed runtime validation passed for all three parts of ZED-4D using the existing M
 
 **ZED-5D1 discovery and paused restart.** On Windows, real MATLAB and Zed 1.32.0 passed automatic Attach to the workspace's existing LS, rediscovery after LS restart, and D3 recovery of a MATLAB pause that predates the new LS. Users select the MATLAB session once through the LSP launcher. Automatic Attach defaults to pause takeover unless explicitly disabled. Automated tests cover ambiguous endpoints. Multi-instance conflict validation in real Zed is deferred to ZED-5D3. Continue remains Upstream Blocked and full ZED-5 acceptance remains open. [Probe notes](../experiments/zed-5a/STATUS.md#zed-5d1--automatic-endpoint-discovery)
 
+**ZED-5D2 formal debugger extension · installed-environment acceptance passed.** The maintainer verified MATLAB Debugger 0.1.0 with the versioned Windows Launcher revision 2. MATLAB Attach discovers the workspace LS and takes over a paused execution by default. Following an LS restart, start a fresh Attach so Zed resolves the replacement endpoint. Continue remains Upstream Blocked. [Installation and acceptance](../zed/matlab-debugger/README.md)
+
+**ZED-5D3 · feature freeze and cross-editor regression pending.** Use the same candidate LS in Zed, VS Code and Cursor. Verify Zed lifecycle recovery and ambiguous live endpoints, the existing Inline Debugger in VS Code and Cursor, and LSP, session connection and code execution in all three. Limit changes to confirmed regressions and release blockers. [Acceptance checklist](../experiments/zed-5a/STATUS.md#zed-5d3--cross-editor-regression)
+
 ## Known limits and deferred work
 
 - The documented persistent-session launcher and portable Zed setup are Windows-based. Broader platform and MATLAB-version coverage awaits release validation.
