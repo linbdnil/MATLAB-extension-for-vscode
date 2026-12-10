@@ -29,7 +29,7 @@ The standalone LS candidate is based on `2653aa3f2246f8bd97b806bcf41c40e81515bf3
 
 ## BP-1–BP-4 checkpoint
 
-Standalone LS checkpoint: `68ff5d690b21b1cda5f1d4c3d03e871eec8b27db` on `review/zed-5a-5c`. The Extension submodule pin remains at `2653aa3f2246f8bd97b806bcf41c40e81515bf33`.
+Final standalone LS checkpoint for this phase: `d541ab6ee375d81a5d144f03c50904cf1da8a3d2` on `review/zed-5a-5c`. The Extension submodule pin remains at `2653aa3f2246f8bd97b806bcf41c40e81515bf33`.
 
 BP-1–BP-3 replaced the TCP adapter's conditional ownership markers with shared native breakpoints. BP-2 captured Zed's effective breakpoint lists and informed the mapping rules. Manual testing confirmed basic Zed-to-MATLAB synchronization and adding an executable breakpoint before an existing one after the BP-4 fix. The adapter reports MATLAB's resolved line when it can confirm the landing location. Full ZED-5 acceptance remains open.
 
@@ -55,9 +55,11 @@ Use a dedicated MATLAB test session and record the Zed version, loaded standalon
 | B · Explicit termination | **Passed.** Paused and busy Terminate worked, followed by fresh Attach. |
 | C · Paused Detach and reattach | **Passed.** `resumePausedExecution:true` restored the existing pause and transferred control within the same LS/MVM connection. |
 | D1 · Unexpected socket loss during an owned Run File | **Passed.** A controlled TCP reset preserved the MATLAB pause and the LS/MVM connection. A new Attach took control and both the recovered Run File and a second run completed. |
-| D2 · Run File submitted before Attach | **Product semantics pending.** Attach can display the existing pause. Decide whether an explicit `resumePausedExecution:true` should also allow taking control of an existing MATLAB pause that never belonged to a DAP session. |
+| D2 · Run File submitted before Attach | **Passed.** With no prior DAP owner, explicit Attach recovered the pause, two Step Over requests advanced, and paused Terminate ended the run while MATLAB stayed running. Continue remains subject to the upstream issue above. |
 
-The December 10 failure was D2. The last owned session completed Terminate at 16:34:02. The 16:34:21 Run File completed every preflight step and submitted with `attached owner=false`. New DAP sessions completed Attach and read the stack and variables for the resulting pause. Step Over was refused before any MVM step command. The original Run File settled at 16:36:33 after MATLAB left the pause, following Zed's 120-second command timeout. These attempts showed no pending DAP recovery. Normal Detach and socket close share the same LS cleanup, and reattach can transfer only a Run File previously owned by a closed DAP session.
+Before the D2 change, the December 10 Run File at 16:34:21 completed preflight and submitted with `attached owner=false`. New DAP sessions read the stack and variables, and the LS refused Step Over before sending any MVM step command. The original Run File settled at 16:36:33 after MATLAB left the pause, following Zed's 120-second command timeout. These attempts showed no pending DAP recovery.
+
+In the successful December 10 D2 retest, Run File submitted with `attached owner=false` at 17:00:37 and stopped at line 2. After explicit Attach, Step Over reached lines 3 and 9. At 17:01:12, paused Terminate sent `dbquit` with no Run File ownership, MATLAB reported READY, and the run and DAP session ended. The D2 checkpoint also passed 34 targeted TCP DAP tests.
 
 The successful December 10 D1 retest reset the socket at 16:47:23. The LS logged the session closing at pause 40 with no active DAP request and no Disconnect or Terminate request. At 16:47:50, a new session attached in the same MVM generation and replayed pause 40. Step Over carried run ownership and completed the original run at 16:48:03. A second Run File in the same attachment hit the first breakpoint at 16:48:06 and reached READY at 16:48:15.
 

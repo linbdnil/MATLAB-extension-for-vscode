@@ -49,7 +49,7 @@ Zed runtime validation passed for all three parts of ZED-4D using the existing M
 
 **BP-4 Continue — Upstream Blocked.** Zed 1.32.0 can lose the new pause in its UI when Continue quickly reaches the next breakpoint, even after the LS sends the Continue response before `stopped`. Mock C reproduced the issue twice without MATLAB, MVM, or LS. Mock A and B reached the second pause in the recorded runs. Keep the LS response ordering and the diagnostic probes. The 500 ms delay belongs only to Mock B. [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)
 
-**BP-4 manual acceptance.** A (normal lifecycle and repeated Run File), B (paused and busy Terminate and fresh Attach), C (paused Detach and reattach with control transfer), and D1 (controlled DAP socket loss during an owned run) passed. D2 (whether explicit Attach may take control of a pause that had no DAP owner) is a product decision. See the [test matrix and evidence](../experiments/zed-5a/STATUS.md#bp-4--continue-and-lifecycle).
+**BP-4 manual acceptance.** A (normal lifecycle and repeated Run File), B (paused and busy Terminate and fresh Attach), C (paused Detach and reattach with control transfer), D1 (controlled DAP socket loss during an owned run), and D2 (explicit takeover without prior DAP ownership) passed with real MATLAB and Zed. Continue remains Upstream Blocked and full ZED-5 acceptance remains open. See the [test matrix and evidence](../experiments/zed-5a/STATUS.md#bp-4--continue-and-lifecycle).
 
 ## Known limits and deferred work
 
