@@ -50,6 +50,8 @@ export class SessionConnectionState {
     private creatingPersistent = false
     private createdSession?: SessionMetadata
 
+    get generation (): number { return this.attempt }
+
     get type (): 'Temporary' | 'Persistent' | undefined {
         if (this.status !== 'connected') return
         if (this.activeSession !== undefined) return 'Persistent'

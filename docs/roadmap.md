@@ -19,6 +19,7 @@ The two forks extend the MATLAB editor workflow with reusable MATLAB sessions an
 | UX-1 | Read-only session discovery and inspection. |
 | UX-2 | Rename sessions and clean up stale registrations. |
 | UX-3 | Add guarded graceful quit and separately confirmed force termination, with process identity checks. |
+| UX-4 — Unified Session Management | **Implementation Complete / Automated Tests Passed / VS Code & Cursor Acceptance Passed.** The Session Quick Pick supports user-level Independent Session creation and shared connect, switch, and disconnect actions. All 31 targeted Windows tests passed, and the maintainer accepted the workflow in both editors. [Session Launcher](session-launcher.md) |
 | Cursor Compatibility | Support the Extension in Cursor and VS Code with the same VSIX and shared per-user Session Launcher deployment. |
 | ZED-1 | Establish the standard stdio LSP entry point for Zed. |
 | ZED-2 | Reuse registered persistent MATLAB sessions through the LS external-session connection path. |
@@ -60,6 +61,8 @@ Zed runtime validation passed for all three parts of ZED-4D using the existing M
 **ZED-5D4 · Implementation Complete / Cross-editor Regression Passed / Upstream Limitation Remains.** Independent source review cleared the candidate. The integrated builds use the accepted LS pinned by the Extension's `server` gitlink. The Windows Launcher payload remains at revision 2. The integrated VSIX and Zed debugger artifacts are ready for maintainer acceptance. Zed Continue remains Upstream Blocked. [Build and acceptance record](../experiments/zed-5a/STATUS.md#zed-5d4--final-integration) · [Zed issue #65410](https://github.com/zed-industries/zed/issues/65410)
 
 ## Known limits and deferred work
+
+- UX-4 sequences session switches using the LS disconnection notification. The Extension does not independently verify when the managed MATLAB process exits. The maintainer accepted this boundary in VS Code and Cursor.
 
 - The documented persistent-session launcher and portable Zed setup are Windows-based. Broader platform and MATLAB-version coverage awaits release validation.
 - Zed execution Code Actions are opt-in and require a connected, ready MATLAB session. Run File requires the editor buffer to match the saved file. A hard stop of the Windows launcher can leave the LS running while another process holds stdin open.

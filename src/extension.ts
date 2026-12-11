@@ -1,6 +1,7 @@
 // Copyright 2022-2026 The MathWorks, Inc.
 
 import * as path from 'path'
+import { access } from 'node:fs/promises'
 
 import * as vscode from 'vscode'
 import {
@@ -28,11 +29,12 @@ import VariableViewerService from './variableviewer/VariableViewerService'
 import VariableViewerPanelManager from './variableviewer/VariableViewerPanelManager'
 import MatlabProjectService from './services/projects/MatlabProjectService'
 import MatlabTestService from './services/testing/MatlabTestService'
-import { discoverMatlabSessions } from './services/matlab/SessionDiscovery'
+import { discoverMatlabSessions, findMatlabSession, getSessionRegistryRoot } from './services/matlab/SessionDiscovery'
 import { launchPersistentMatlab } from './services/matlab/SessionLauncher'
 import { deploySessionLauncher } from './services/matlab/LauncherDeployment'
 
 import { manageSessions } from './services/matlab/ManageSessions'
+import { SessionConnectionActions } from './services/matlab/SessionConnectionActions'
 import { ConnectionStatus, isSameSession, RegisteredSession, SessionConnectionState, SessionIdentity } from './services/matlab/SessionConnectionState'
 import { SessionRegistry } from './services/matlab/SessionRegistry'
 import { SessionTermination } from './services/matlab/SessionTermination'
@@ -70,8 +72,10 @@ class MatlabExtension extends BaseService {
     private readonly serverArgs = getServerArgs(this.diagnosticArgs)
     private registeredSession?: RegisteredSession
     private choosingSession = false
+    private managingSessions = false
     private readonly sessionTermination: SessionTermination
     private readonly sessionConnection = new SessionConnectionState()
+    private readonly connectionActions: SessionConnectionActions
     private launcherDeployment?: Promise<string>
 
     private readonly telemetryLogger: TelemetryLogger
@@ -107,6 +111,25 @@ class MatlabExtension extends BaseService {
         const traceSession = this.diagnosticArgs.length !== 0
         this.mvm = new MVM(multiclientNotifier, traceSession ? message => this.client.outputChannel.appendLine(message) : undefined)
         this.terminalService = new TerminalService(multiclientNotifier, this.mvm, context)
+        this.connectionActions = new SessionConnectionActions(this.sessionConnection, {
+            resolve: async identity => {
+                const root = getSessionRegistryRoot()
+                return root === undefined ? undefined : await findMatlabSession(root, identity.id)
+            },
+            confirmManagedClose: async () => {
+                const confirm = 'Switch Session'
+                const message = this.sessionConnection.type === 'Temporary'
+                    ? 'Switching sessions will close the current MATLAB process.'
+                    : 'Switching sessions may close the current MATLAB process because its ownership is unconfirmed.'
+                return await vscode.window.showWarningMessage(message, { modal: true }, confirm) === confirm
+            },
+            disconnect: async () => {
+                await this.sendConnectionActionNotification('disconnect')
+                this.terminalService.closeTerminal()
+            },
+            prepare: async session => { await this.prepareSessionConnection(session) },
+            connect: async createNew => { await this.sendConnectionActionNotification('connect', createNew) }
+        })
         this.executionCommandProvider = new ExecutionCommandProvider(this.mvm, this.terminalService, this.telemetryLogger)
         this.matlabDebugger = new MatlabDebugger(this.mvm, multiclientNotifier, this.telemetryLogger, this.terminalService)
 
@@ -176,10 +199,31 @@ class MatlabExtension extends BaseService {
         this.own(
             vscode.commands.registerCommand(CONNECTION_STATUS_COMMAND, () => this.handleChangeMatlabConnection()),
             vscode.commands.registerCommand('matlab.installSessionLauncher', () => this.installSessionLauncher(context, true)),
-            vscode.commands.registerCommand('matlab.manageSessions', () => manageSessions(
-                () => this.sessionConnection.activeSession, registry,
-                (session, force) => this.sessionTermination.run(session, force), (session, name) => this.updateSessionName(session, name)
-            )),
+            vscode.commands.registerCommand('matlab.manageSessions', async () => {
+                if (this.managingSessions) return
+                this.managingSessions = true
+                try {
+                    const localWindows = vscode.env.remoteName === undefined && getSessionRegistryRoot() !== undefined
+                    await manageSessions(this.sessionConnection, registry, {
+                        localWindows,
+                        connect: async session => { await this.runSessionAction(session) },
+                        disconnect: async () => { await this.runSessionAction('disconnect') },
+                        create: vscode.workspace.isTrusted && localWindows
+                            ? async (selection, desktop) => {
+                                const launcher = await this.getUserSessionLauncher(context)
+                                const installPath = vscode.workspace.getConfiguration('MATLAB').get<string>('installPath', '').trim()
+                                const folder = vscode.workspace.workspaceFolders?.[0]?.uri
+                                return await launchPersistentMatlab(launcher, installPath, desktop, folder?.scheme === 'file' ? folder.fsPath : undefined, selection)
+                            }
+                            : undefined,
+                        install: async () => { await this.installSessionLauncher(context, true) },
+                        terminate: async (session, force) => { await this.sessionTermination.run(session, force) },
+                        rename: (session, name) => { this.updateSessionName(session, name) }
+                    })
+                } finally {
+                    this.managingSessions = false
+                }
+            }),
 
             vscode.commands.registerCommand('matlab.runFile', async () => await this.executionCommandProvider.handleRunFile()),
             vscode.commands.registerCommand('matlab.runSection', () => concise.runSection()),
@@ -247,12 +291,30 @@ class MatlabExtension extends BaseService {
         }
     }
 
-    async installSessionLauncher (context: vscode.ExtensionContext, manual: boolean): Promise<void> {
+    private deployLauncher (context: vscode.ExtensionContext): Promise<string> {
         this.launcherDeployment ??= deploySessionLauncher(context.extensionPath).finally(() => {
             this.launcherDeployment = undefined
         })
+        return this.launcherDeployment
+    }
+
+    private async getUserSessionLauncher (context: vscode.ExtensionContext): Promise<string> {
+        const root = getSessionRegistryRoot()
+        if (root === undefined) throw new Error('Independent MATLAB sessions require a local Windows extension host.')
+        const launcher = path.join(root, 'launcher', 'LaunchMATLAB.ps1')
+        if (this.launcherDeployment !== undefined) await this.launcherDeployment.catch(() => undefined)
         try {
-            const launcherPath = await this.launcherDeployment
+            await access(launcher)
+            await access(path.join(root, 'launcher', 'current.json'))
+        } catch {
+            return await this.deployLauncher(context)
+        }
+        return launcher
+    }
+
+    async installSessionLauncher (context: vscode.ExtensionContext, manual: boolean): Promise<void> {
+        try {
+            const launcherPath = await this.deployLauncher(context)
             if (manual) void vscode.window.showInformationMessage('MATLAB Session Launcher is ready at ' + launcherPath)
         } catch (error) {
             const detail = error instanceof Error ? error.message : String(error)
@@ -269,9 +331,9 @@ class MatlabExtension extends BaseService {
      * Sends notification to language server to instruct it to either connect to or disconnect from MATLAB.
      * @param connectionAction The action - either 'connect' or 'disconnect'
      */
-    sendConnectionActionNotification (connectionAction: 'connect' | 'disconnect', createNew = false): void {
+    sendConnectionActionNotification (connectionAction: 'connect' | 'disconnect', createNew = false): Promise<void> {
         if (connectionAction === 'connect' && createNew) this.sessionConnection.requestNewSession()
-        void this.client.sendNotification(Notification.MatlabConnectionClientUpdate, {
+        return this.client.sendNotification(Notification.MatlabConnectionClientUpdate, {
             connectionAction,
             ...(createNew ? { createNew } : {})
         })
@@ -392,7 +454,9 @@ class MatlabExtension extends BaseService {
 
         const connect = 'Connect to MATLAB'
         const disconnect = 'Disconnect from MATLAB'
+        const switchSession = 'Switch MATLAB Session...'
         const options = [connect, disconnect]
+        if (this.isMatlabConnected() && getSessionRegistryRoot() !== undefined) options.splice(1, 0, switchSession)
 
         const isSignInEnabled = LicensingUtils.isSignInSettingEnabled()
         const signOut = 'Sign Out of MATLAB'
@@ -422,22 +486,29 @@ class MatlabExtension extends BaseService {
                     await this.chooseMatlabSession()
                 }
             } else if (choice === disconnect) {
-                this.sendConnectionActionNotification('disconnect')
-                this.terminalService.closeTerminal()
+                await this.runSessionAction('disconnect')
+            } else if (choice === switchSession) {
+                await this.chooseMatlabSession(true)
             } else if (choice === signOut) {
                 void this.client.sendNotification(Notification.LicensingDelete)
-                this.sendConnectionActionNotification('disconnect')
+                await this.runSessionAction('disconnect')
             }
         }, reject => console.error(reject))
     }
 
-    private async chooseMatlabSession (): Promise<void> {
+    private async chooseMatlabSession (switching = false): Promise<void> {
         if (this.choosingSession) {
             return
         }
         this.choosingSession = true
         try {
-            const sessions: RegisteredSession[] = await discoverMatlabSessions()
+            const sessions: RegisteredSession[] = (await discoverMatlabSessions()).filter(
+                session => !switching || !isSameSession(this.sessionConnection.activeSession, session)
+            )
+            if (switching && sessions.length === 0) {
+                void vscode.window.showInformationMessage('No other registered MATLAB sessions found.')
+                return
+            }
             let selected: RegisteredSession | undefined
             if (sessions.length > 0) {
                 type SessionItem = vscode.QuickPickItem & { session?: RegisteredSession }
@@ -447,9 +518,9 @@ class MatlabExtension extends BaseService {
                         label: session.name,
                         description: `${session.release} · PID ${session.pid}`,
                         session
-                    })),
-                    { label: 'New MATLAB Session' }
+                    }))
                 ]
+                if (!switching) items.push({ label: 'New MATLAB Session' })
                 const choice = await vscode.window.showQuickPick(items, { placeHolder: 'Select a MATLAB session' })
                 if (choice == null) {
                     return
@@ -457,27 +528,50 @@ class MatlabExtension extends BaseService {
                 selected = choice.session
             }
 
-            if (this.sessionConnection.status !== 'disconnected') {
-                return
-            }
-            if (selected?.id !== this.registeredSession?.id || !this.client.isRunning()) {
-                this.registeredSession = selected
-                const args = getServerArgs(this.diagnosticArgs)
-                if (selected !== undefined) {
-                    args.push(`--matlabUrl=${selected.endpoint}`,
-                        `--matlabCertificatePath=${selected.certificatePath}`,
-                        `--matlabApiKeyPath=${selected.apiKeyPath}`,
-                        `--matlabRelease=${selected.release}`)
-                }
-                this.serverArgs.splice(0, this.serverArgs.length, ...args)
-                if (selected !== undefined || !this.client.isRunning()) await this.client.restart()
-            }
-            this.sendConnectionActionNotification('connect', selected == null)
+            await this.runSessionAction(selected ?? 'new')
         } catch {
             this.client.outputChannel.appendLine('MATLAB session selection failed.')
             void vscode.window.showErrorMessage('Could not select a MATLAB session. See MATLAB Language Server Output for details.')
         } finally {
             this.choosingSession = false
+        }
+    }
+
+    private async runSessionAction (action: SessionIdentity | 'new' | 'disconnect'): Promise<void> {
+        if (!vscode.workspace.isTrusted) {
+            this.showUntrustedWorkspaceError()
+            return
+        }
+        try {
+            await this.connectionActions.run(action)
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Could not change the MATLAB connection.'
+            void vscode.window.showErrorMessage(message)
+        }
+    }
+
+    private async prepareSessionConnection (selected?: RegisteredSession): Promise<void> {
+        const wasRunning = this.client.isRunning()
+        const previous = this.registeredSession
+        const reuseTarget = selected !== undefined && previous !== undefined && isSameSession(previous, selected) &&
+            previous.endpoint === selected.endpoint && previous.certificatePath === selected.certificatePath &&
+            previous.apiKeyPath === selected.apiKeyPath && previous.release === selected.release
+        this.registeredSession = selected
+        const args = getServerArgs(this.diagnosticArgs)
+        if (selected !== undefined) {
+            args.push(`--matlabUrl=${selected.endpoint}`,
+                `--matlabCertificatePath=${selected.certificatePath}`,
+                `--matlabApiKeyPath=${selected.apiKeyPath}`,
+                `--matlabRelease=${selected.release}`)
+        }
+        this.serverArgs.splice(0, this.serverArgs.length, ...args)
+        if (!wasRunning || (selected !== undefined && !reuseTarget)) {
+            try {
+                await this.client.restart()
+            } catch {
+                this.registeredSession = undefined
+                throw new Error('Could not restart the MATLAB language server to connect. See MATLAB Language Server Output for details.')
+            }
         }
     }
 
@@ -526,20 +620,22 @@ class MatlabExtension extends BaseService {
     private handleConnectionStatusChange ({ connectionStatus }: { connectionStatus: ConnectionStatus }): void {
         const target = this.sessionConnection.connectingTarget
         const wasTemporary = this.sessionConnection.type === 'Temporary'
+        const intentionalDisconnect = this.connectionActions.disconnecting
         if (connectionStatus !== 'connected') this.sessionTermination.reset()
         this.sessionConnection.updateStatus(connectionStatus)
         this.updateConnectionStatusBar()
 
         if (connectionStatus === 'disconnected') {
             this.terminalService.closeTerminal()
-            if (target !== undefined) {
+            if (!intentionalDisconnect && target !== undefined) {
                 void vscode.window.showErrorMessage(
                     `Could not connect to ${target.name}. See MATLAB Language Server Output for details.`
                 )
-            } else if (wasTemporary) {
+            } else if (!intentionalDisconnect && wasTemporary) {
                 this.offerMatlabRestart()
             }
         }
+        this.connectionActions.notify(connectionStatus)
     }
 
     private updateConnectionStatusBar (): void {
@@ -599,7 +695,7 @@ class MatlabExtension extends BaseService {
                         result: ''
                     }
                 })
-                this.sendConnectionActionNotification('connect')
+                void this.sendConnectionActionNotification('connect')
             }
         }, reject => console.error(reject))
     }
@@ -656,7 +752,7 @@ class MatlabExtension extends BaseService {
                 switch (choice) {
                     case options[0]: // Get MATLAB
                         // Selected to start MATLAB
-                        this.sendConnectionActionNotification('connect')
+                        void this.sendConnectionActionNotification('connect')
                         break
                     case options[1]: // Do not show again
                         // Selected to not show again

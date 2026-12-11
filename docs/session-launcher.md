@@ -2,6 +2,12 @@
 
 The MATLAB extension checks and installs the user-level launcher in the background on first activation. Run **MATLAB: Install Session Launcher** from the Command Palette to retry or repair the deployment. VS Code and Cursor use the same per-user location.
 
+On local Windows, open **MATLAB: Manage Sessions** and choose **Create Independent Session…**. Use the configured or default MATLAB executable, or browse to an executable for this launch. You can leave the name blank and choose Desktop or Headless. After the session registers, choose **Connect Now** or **Keep Running**. Use **Install or Update Session Launcher** in the same menu to check or repair the deployment.
+
+The manager shows the current window's connection and registered Independent Sessions. Select a session to connect, switch, disconnect, or view available management actions. Switching away from Extension Managed MATLAB asks for confirmation because the old process closes. An Independent Session continues running after disconnect. Use **MATLAB: Change MATLAB Connection** or the status bar for quick switching. **New MATLAB Session** in that menu continues to follow your MATLAB settings.
+
+During a switch, the extension waits for the language server to report disconnection before it attempts the next connection. The extension does not independently verify when the old managed MATLAB process exits. If registration times out, MATLAB may still be starting or waiting for licensing. Rescan before starting another session.
+
 Open PowerShell and run:
 
 ```powershell
@@ -21,7 +27,7 @@ Add `-Headless` to the target for a separate headless shortcut. The extension do
 
 ## Deployment and updates
 
-`%LOCALAPPDATA%\MATLABSessionManager\launcher` holds the fixed `LaunchMATLAB.ps1`, the `current.json` pointer and immutable payloads in `versions`. The sibling `sessions` registry retains its existing layout. Sessions started inside the extension still use that extension's packaged launcher.
+`%LOCALAPPDATA%\MATLABSessionManager\launcher` holds the fixed `LaunchMATLAB.ps1`, the `current.json` pointer and immutable payloads in `versions`. The sibling `sessions` registry retains its existing layout. **Create Independent Session** uses the fixed user-level entry. **New MATLAB Session** uses the extension's packaged launcher when `MATLAB.session.keepAlive` is enabled.
 
 `npm run compile` inventories the launcher and complete MATLAB initialization tree in `out/launcher-deployment.json`. A deployment identifier combines the monotonic revision in `scripts/launcher-release.json` with a SHA-256 fingerprint. Increase the revision whenever those payload files change for a release, including updates to `server/matlab`. The fingerprint treats CRLF and LF as equivalent in MATLAB, PowerShell and JavaScript files. Builds with different payloads at the same revision require a new revision before they can replace each other.
 

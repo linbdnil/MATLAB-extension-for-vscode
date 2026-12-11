@@ -10,7 +10,8 @@ const { findMatlabSession, getSessionRegistryRoot } = require('./SessionDiscover
 
 const execFileAsync = promisify(execFile);
 
-async function launchPersistentMatlab(launcherPath, installPath, launchDesktop, workingDirectory) {
+/** @param {{ executable?: string, name?: string }} [selection] */
+async function launchPersistentMatlab(launcherPath, installPath, launchDesktop, workingDirectory, selection) {
   const registryRoot = getSessionRegistryRoot();
   if (!registryRoot || !process.env.SystemRoot) {
     throw new Error('Persistent MATLAB sessions require a local Windows extension host.');
@@ -23,14 +24,19 @@ async function launchPersistentMatlab(launcherPath, installPath, launchDesktop, 
     '-RegistryRoot', registryRoot, '-SessionId', id
   ];
   if (!launchDesktop) args.push('-Headless');
-  if (installPath) {
-    const executable = path.join(installPath, 'bin', 'matlab.exe');
+  const executable = selection?.executable || (installPath && path.join(installPath, 'bin', 'matlab.exe'));
+  if (executable) {
     try {
       if (!(await fs.stat(executable)).isFile()) throw new Error();
     } catch {
-      throw new Error('MATLAB.installPath does not point to a MATLAB installation.');
+      throw new Error(selection?.executable
+        ? 'The selected MATLAB executable could not be found.'
+        : 'MATLAB.installPath does not point to a MATLAB installation.');
     }
     args.push('-MatlabExe', executable);
+  }
+  if (selection?.name) {
+    args.push('-Name:' + selection.name);
   }
 
   // Windows PowerShell must load its own modules, even when the host inherited PowerShell 7 settings.
@@ -61,7 +67,7 @@ async function waitForMatlabRegistration(registryRoot, id, timeout = 90000) {
 
     const remaining = deadline - performance.now();
     if (remaining <= 0) {
-      throw new Error('MATLAB did not register in time. Check MATLAB startup and licensing before retrying.');
+      throw new Error('MATLAB did not register in time. MATLAB may still be starting or waiting for licensing. Rescan before retrying.');
     }
     await delay(Math.min(250, remaining));
   }
