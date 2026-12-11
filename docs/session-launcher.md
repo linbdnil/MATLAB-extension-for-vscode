@@ -35,4 +35,6 @@ Updates verify the staged files before publishing a version and atomically repla
 
 Revision 2 adds the stable `MATLABSessionLauncher.cjs` entry and versioned DAP discovery helper. Use a revision 2 or newer installer to deploy or repair that payload. Removing the Zed debugger can leave the shared Launcher in place for other editors. [Zed installation and rollback](../zed/matlab-debugger/README.md#upgrade-uninstall-and-roll-back)
 
+If a revision 1 installer reports `A newer MATLAB Launcher deployment cannot be verified` against an installed revision 2 Launcher, it cannot validate the Node file paths added to that manifest and stops before publishing any changes. Update the affected editor to an Extension build with a revision 2 or newer installer. Check the VSIX filename or hash when builds display the same Extension version. The final ZED-5D4 VSIX was verified to reuse a matching revision 2 deployment. [Verification record](../experiments/zed-5a/STATUS.md#zed-5d4--final-integration)
+
 On Windows, access to DAP endpoint records and their Attach tokens depends on the ACL inherited under the current user's `LOCALAPPDATA` directory. The Node file mode arguments do not enforce a Windows ACL. Keep the endpoint directory under the user's profile with its inherited permissions.
