@@ -193,14 +193,20 @@ test('edits and saves keep the snapshot running or paused; restoring exact text 
   }
 });
 
-test('blank copy runs by name, filters blanked breakpoints, and keeps the snapshot across saves', async t => {
-  const h = await harness(t);
+test('blank copy synchronizes retained breakpoints without starting DAP and keeps the snapshot across saves', async t => {
+  const h = await harness(t, { activeSession: false });
   const calls = [];
   const placed = [];
   let folder;
   let file;
   h.mvm.feval = async (name, count, values) => {
     calls.push(name);
+    if (name === 'evalc') {
+      assert.match(values[0], /findOpenDocument/);
+      assert.match(values[0], /\.Modified/);
+      assert.ok(values[0].includes(file));
+      return { result: ['safe\n'] };
+    }
     if (name === 'evalin') return { result: [JSON.stringify(values[1].includes('dbstatus(') ? placed.map(bp => Number(bp[3])) : { ranges: [7, 9] })] };
     if (name === 'dbstop') placed.push(values);
     if (name === 'addpath') folder = values[0];
@@ -221,11 +227,93 @@ test('blank copy runs by name, filters blanked breakpoints, and keeps the snapsh
     mapDebugMessage({ body: { stackFrames: [frame] } }, h.runner.state);
     assert.equal(frame.source.path, file);
     assert.equal(h.runner.state.stopped, undefined);
+    assert.ok(!calls.includes('evalc'));
   };
   await h.runner.run(h.document, args, h.mvm, { start: 2, end: 3 });
-  assert.deepEqual(calls, ['evalin', 'addpath', 'which', 'dbstop', 'dbstop', 'evalin', 'dbclear', 'rmpath']);
+  assert.deepEqual(calls, ['evalin', 'addpath', 'which', 'dbstop', 'dbstop', 'evalin', 'dbclear', 'evalc', 'rmpath']);
+  assert.equal(h.getStarts(), 0);
   await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+  await assert.rejects(fs.stat(folder), { code: 'ENOENT' });
+  assert.deepEqual(h.warnings, []);
 });
+
+for (const extra of ['directory', 'file', 'cleanup error', 'modified document', 'saved edit', 'editor error', 'disconnect', 'still paused']) {
+  test(`blank copy cleanup handles ${extra} separately`, async t => {
+    const h = await harness(t, { breakpointLines: [] });
+    const notices = [];
+    h.vscode.window.showInformationMessage = message => notices.push(message);
+    let folder;
+    let file;
+    let editorRequests = 0;
+    let onState;
+    h.mvm.on = (_event, listener) => {
+      onState = listener;
+      return { dispose () { onState = undefined; } };
+    };
+    h.mvm.feval = async (name, count, values) => {
+      if (name === 'evalin') return { result: [JSON.stringify({ ranges: [7, 9] })] };
+      if (name === 'evalc') {
+        editorRequests++;
+        if (extra === 'editor error') throw new Error('Editor failed');
+        return { result: [extra === 'modified document' ? '' : 'safe'] };
+      }
+      if (name === 'addpath') folder = values[0];
+      if (name === 'which') {
+        file = path.join(folder, values[0] + '.m');
+        return { result: [file] };
+      }
+    };
+    const contents = 'test output';
+    let output;
+    h.mvm.eval = async () => {
+      if (extra === 'cleanup error') {
+        await fs.unlink(file);
+        await fs.rmdir(folder);
+        return;
+      }
+      if (extra === 'disconnect') {
+        onState('connected', 'disconnected');
+        onState('disconnected', 'connected');
+      }
+      if (extra === 'still paused') h.mvm.isDebugging = () => true;
+      if (extra === 'saved edit') await fs.writeFile(file, contents);
+      if (['modified document', 'saved edit', 'editor error', 'disconnect', 'still paused'].includes(extra)) {
+        t.after(async () => { await fs.unlink(file); await fs.rmdir(folder); });
+        return;
+      }
+      if (extra === 'directory') await fs.mkdir(path.join(folder, 'data'));
+      output = extra === 'directory' ? path.join(folder, 'data', 'output.log') : path.join(folder, 'output.log');
+      await fs.writeFile(output, contents);
+      t.after(async () => {
+        await fs.unlink(output);
+        if (extra === 'directory') await fs.rmdir(path.dirname(output));
+        await fs.rmdir(folder);
+      });
+    };
+    await h.runner.run(h.document, args, h.mvm, { start: 2, end: 3 });
+    assert.equal(h.runner.state, undefined);
+    assert.equal(onState, undefined);
+    if (['modified document', 'saved edit', 'editor error', 'disconnect', 'still paused'].includes(extra)) {
+      const retained = await fs.readFile(file, 'utf8');
+      assert.equal(retained, extra === 'saved edit' ? contents : '\n\n%% current\nx=helper(x);\n\n\nfunction y=helper(x)\ny=x+1;\nend');
+      assert.equal(editorRequests, ['disconnect', 'still paused'].includes(extra) ? 0 : 1);
+      if (extra === 'editor error') assert.match(h.warnings[0], /Editor failed/);
+      else assert.deepEqual(h.warnings, []);
+      return;
+    }
+    await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+    if (extra === 'cleanup error') {
+      assert.deepEqual(notices, []);
+      assert.equal(h.warnings.length, 1);
+      assert.match(h.warnings[0], /Unable to clean up the MATLAB section copy: ENOENT/);
+    } else {
+      assert.deepEqual(h.warnings, []);
+      assert.equal(notices.length, 1);
+      assert.ok(notices[0].endsWith(folder));
+      assert.equal(await fs.readFile(output, 'utf8'), contents);
+    }
+  });
+}
 
 test('a missing breakpoint status response releases the section without executing it', async t => {
   const h = await harness(t, { breakpointLines: [4] });

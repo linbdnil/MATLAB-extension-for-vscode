@@ -27,6 +27,7 @@ class BlankSection {
     const keep = lines.map((_, i) => i >= start && i <= end);
     // Ordinary scripts need no parse of unrelated (possibly unfinished) sections.
     if (/^[\t ]*(?:function|classdef)\b/mu.test(source)) {
+      this.text = source;
       await fs.writeFile(this.file, source, 'utf8');
       const info = JSON.parse(await query(functionRangeQuery(this.file)));
       if (info.invalid || info.classFile) {
@@ -43,7 +44,8 @@ class BlankSection {
       for (const i of functions) keep[i] = true;
     }
     this.keep = keep;
-    await fs.writeFile(this.file, lines.map((line, i) => keep[i] ? line : '').join('\n'), 'utf8');
+    this.text = lines.map((line, i) => keep[i] ? line : '').join('\n');
+    await fs.writeFile(this.file, this.text, 'utf8');
     // Calling by name preserves pwd; run(absolutePath) changes it during execution.
     this.pathRequested = true;
     await call('addpath', 0, [this.folder, '-end']);
@@ -51,13 +53,49 @@ class BlankSection {
     if (!resolved || path.relative(this.file, resolved) !== '') throw new Error('MATLAB cannot resolve the section copy.');
   }
 
-  async dispose (call, connected) {
+  async closeEditorCopy (call) {
+    const file = matlabStringLiteral(this.file);
+    const doc = `matlab.desktop.editor.findOpenDocument(${file})`;
+    const sameFilename = process.platform === 'win32' ? 'strcmpi' : 'strcmp';
+    // Keep the availability, modified-buffer and debug checks in the same MATLAB request as close.
+    const code = `if ~system_dependent('IsDebugMode')
+      if ~matlab.desktop.editor.isEditorAvailable(), disp('safe');
+      elseif isempty(${doc}), disp('safe');
+      elseif ${sameFilename}(${doc}.Filename,${file}) && ~${doc}.Modified
+        close(${doc});
+        if isempty(${doc}), disp('safe'); end
+      end
+    end`;
+    const reply = await call('evalc', 1, [code]);
+    return reply?.result?.[0]?.trim() === 'safe';
+  }
+
+  async dispose (call, canClean) {
+    if (!canClean()) return;
+    let retainedFolder;
     try {
-      if (this.pathRequested && connected) await call('rmpath', 0, [this.folder]);
+      if (this.pathRequested) await call('rmpath', 0, [this.folder]);
     } finally {
-      if (this.file) await fs.rm(this.file, { force: true });
-      if (this.folder) await fs.rmdir(this.folder);
+      if (canClean() && this.file) {
+        let contents;
+        try { contents = await fs.readFile(this.file, 'utf8'); } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+        // A saved edit belongs to the user just as an unsaved Editor buffer does.
+        if (canClean() && (contents === undefined || this.text === undefined || contents === this.text)) {
+          await fs.rm(this.file, { force: true });
+        }
+      }
+      if (canClean() && this.folder) {
+        try {
+          await fs.rmdir(this.folder);
+        } catch (error) {
+          if (error.code !== 'ENOTEMPTY') throw error;
+          retainedFolder = this.folder;
+        }
+      }
     }
+    return retainedFolder;
   }
 }
 

@@ -80,6 +80,12 @@ class SectionDebugRunner {
     const call = (name, count, args, user = false) => step(name, () =>
       this.adapter.callMatlab(() => mvm.feval(name, count, args, user)), !user);
     const blank = blankRange && new BlankSection();
+    let connectionLost = false;
+    const connectionListener = blank && mvm.on?.('stateChanged', (_old, current) => {
+      if (current !== 'connected') connectionLost = true;
+    });
+    const canCleanBlank = () => !connectionLost && mvm.getMatlabState?.() === 'connected' &&
+      !mvm.isDebugging() && !mvm.isBusy?.();
     const query = async (code, label = blank ? 'Parse local functions' : 'Resolve MATLAB helper script') => (await step(label, () =>
       this.adapter.callMatlab(() => mvm.feval('evalin', 1, ['base', code], false)), true))?.result?.[0];
     let currentDocument = document;
@@ -107,17 +113,8 @@ class SectionDebugRunner {
           .map(bp => ({ line: bp.location.range.start.line + 1,
             condition: bp.condition, hitCondition: bp.hitCondition, logMessage: bp.logMessage }));
         if (!state.breakpointsSet && breakpoints.length === 0) return;
-        if (!blank && !state.executing && breakpoints.length) {
-          let previous;
-          try { previous = await fs.readFile(state.temp, 'utf8'); } catch (error) {
-            if (error.code !== 'ENOENT') throw error;
-          }
-          if (previous !== source) await fs.writeFile(state.temp, source, 'utf8');
-        }
-        session ??= await step('Start MATLAB debugger', () => ensureMatlabDebugSession(this.vscode));
-        checkSource();
-        if (state.closed || state.stopped || state.sourceChanged) return;
         if (blank) {
+          if (state.stopped) return;
           if (state.breakpointsSet) await call('dbclear', 0, ['in', state.temp]);
           state.breakpointsSet = breakpoints.length > 0;
           for (const breakpoint of breakpoints) {
@@ -133,6 +130,16 @@ class SectionDebugRunner {
           }
           return;
         }
+        if (!state.executing && breakpoints.length) {
+          let previous;
+          try { previous = await fs.readFile(state.temp, 'utf8'); } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+          }
+          if (previous !== source) await fs.writeFile(state.temp, source, 'utf8');
+        }
+        session ??= await step('Start MATLAB debugger', () => ensureMatlabDebugSession(this.vscode));
+        checkSource();
+        if (state.closed || state.stopped || state.sourceChanged) return;
         state.breakpointsSet = true;
         const result = await step('Set temporary breakpoints', () => session.customRequest('setBreakpoints', {
           source: { path: state.temp }, breakpoints, sourceModified: false
@@ -170,6 +177,7 @@ class SectionDebugRunner {
       queue = queue.then(sync);
       await queue;
       if (state.stopped || this.disposed) throw new Error('Execution was stopped before the section could run.');
+      if (blank && connectionLost) throw new Error('The MATLAB connection changed before the section could run.');
       if (mvm.isDebugging() || mvm.isBusy?.()) throw new Error('MATLAB started another operation. Retry when it is idle.');
       state.executing = true;
       if (blank) await step('Execute temporary section script', () =>
@@ -183,16 +191,24 @@ class SectionDebugRunner {
       await Promise.allSettled([queue]);
       if (state.breakpointsSet) {
         try {
-          if (mvm.getMatlabState?.() === 'connected') await call('dbclear', 0, ['in', state.temp]);
+          if (blank ? canCleanBlank() : mvm.getMatlabState?.() === 'connected') await call('dbclear', 0, ['in', state.temp]);
         } catch (error) {
           void this.vscode.window.showWarningMessage('Unable to clear temporary MATLAB breakpoints: ' + error.message);
         }
       }
       if (this.adapter.sectionDebugSource === state) this.adapter.sectionDebugSource = undefined;
       if (blank) {
-        try { await blank.dispose(call, mvm.getMatlabState?.() === 'connected'); }
+        try {
+          if (canCleanBlank() && (!state.executing || await blank.closeEditorCopy(call))) {
+            const retainedFolder = await blank.dispose(call, canCleanBlank);
+            if (retainedFolder) {
+              void this.vscode.window.showInformationMessage('MATLAB section temporary directory contains additional files or folders and was retained: ' + retainedFolder);
+            }
+          }
+        }
         catch (error) { void this.vscode.window.showWarningMessage('Unable to clean up the MATLAB section copy: ' + error.message); }
       }
+      connectionListener?.dispose();
       this.state = undefined;
       if (this.disposed) this.tracker.dispose();
     }

@@ -1,5 +1,21 @@
 # MATLAB 会话对照实验
 
+## Section 执行与调试维护记录
+
+`blankCopy` 是默认模式，每次执行创建独立的随机脚本副本。VS Code 在源文本与执行快照一致时映射回原文件，MATLAB Desktop Editor 显示实际执行的临时文件。
+
+运行 Section 时，`mfilename` 和 `mfilename('fullpath')` 可能指向 MATLAB helper 或临时脚本副本。MATLAB Desktop 原生 Run Section 在已保存和未保存的缓冲区中也观察到了这一行为。若代码基于该路径写入文件，输出可能落在临时目录。
+
+`evaluateCode` 为可选模式。在已验证的 R2026b 场景中，其异常断点行为与 MATLAB Desktop 原生 Run Section 一致。执行器可能捕获并打印异常，`dbstop if error` 因此可能跳过实际出错位置。`blankCopy` 保留按脚本名执行时的 `dbstop if error` 行为。
+
+blank-copy 在执行结束并退出调试后，关闭 MATLAB Editor 中与本次副本路径匹配且无未保存修改的文档，再清理 runner 自有脚本和空目录。已保存的副本修改、额外文件和子目录都会保留。断连、仍在调试或无法确认 Editor 已关闭时，保留副本。
+
+blank-copy 通过 MATLAB 同步断点。若尚无 VS Code 调试会话，`MATLAB.startDebuggerAutomatically` 决定是否在 MATLAB 实际暂停后自动接管。关闭该设置时仍可在 MATLAB 中暂停，并可手动启动 VS Code 调试器。测试前可检查是否已有 VS Code 调试会话，以便区分复用和自动启动。
+
+安全关闭临时文档及按需启动调试器已通过 33 项定向测试、Extension 编译，以及维护者的 VS Code 和 Cursor 实机验收。
+
+## 会话对照实验设置
+
 用同一个 VSIX、同一个 VS Code 或 Cursor、同一 MATLAB release 和同一工作区。使用临时会话，避免串口、仪器、用户脚本和其他 IDE 同时附着。各组使用相同的运行节设置和窗口布局。建议关闭图形预热，避免托管组额外执行一条 MATLAB 命令。
 
 ```jsonc
