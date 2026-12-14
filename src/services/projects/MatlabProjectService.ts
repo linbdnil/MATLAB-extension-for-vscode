@@ -137,7 +137,7 @@ export default class MatlabProjectService extends BaseService {
         }
 
         // Send command to MATLAB to close the active project
-        const result = this.mvm.feval('matlabls.project.closeProject', 0, [])
+        const result = await this.mvm.feval('matlabls.project.closeProject', 0, [])
 
         if ('error' in result) {
             const error = result.error as MatlabError

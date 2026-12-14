@@ -62,6 +62,8 @@ Zed runtime validation passed for all three parts of ZED-4D using the existing M
 
 ## Known limits and deferred work
 
+- On Windows with MATLAB R2026b Update 3, Project startup and shutdown output appears in MATLAB's native Command Window or process log. The existing MVM connection receives the Project state changes and surrounding command output, but receives no text events for the lifecycle scripts. This affects direct Terminal calls and Extension Project commands on managed Desktop and Headless sessions. A fix depends on MATLAB routing lifecycle output through the existing MVM text events while preserving native prompts and execution.
+
 - UX-4 sequences session switches using the LS disconnection notification. The Extension does not independently verify when the managed MATLAB process exits. The maintainer accepted this boundary in VS Code and Cursor.
 
 - The documented persistent-session launcher and portable Zed setup are Windows-based. Broader platform and MATLAB-version coverage awaits release validation.
