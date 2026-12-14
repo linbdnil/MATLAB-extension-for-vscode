@@ -293,7 +293,7 @@
 			{
 				"command": "matlabConciseOpen.openSelection",
 				"key": "ctrl+d",
-				"when": "editorTextFocus && editorLangId == matlab && !editorHasMultipleSelections && !findInputFocussed && !replaceInputFocussed"
+				"when": "editorTextFocus && editorLangId == matlab && editorHasSelection && !editorHasMultipleSelections && !findInputFocussed && !replaceInputFocussed"
 			},
 			{
 				"command": "matlabConciseOpen.runCurrentLine",
